@@ -24,14 +24,15 @@ const claves = async s => db ? op(s, 'readonly', o => o.getAllKeys()) : [...ram[
 const quitar = async (s, k) => db ? op(s, 'readwrite', o => o.delete(k)) : void ram[s].delete(k);
 
 // ---------- Conexión ----------
-// La dirección de Google no va escrita aquí porque este código es público: llega en el link (después del #) y el celular la guarda.
+// La dirección de Google no va escrita aquí porque este código es público: llega en el link y el celular la guarda.
+// Queda como ?c= para que el ícono instalado también la lleve, aunque el celular borre lo guardado.
 const MARCO = window.top !== window.self; // abierta dentro del link de siempre, sin instalar
 let API_URL = '';
 async function direccion() {
-  const m = /^#([\w-]{40,120})$/.exec(location.hash);
+  const m = /^(?:#|\?c=)([\w-]{40,120})$/.exec(location.hash || location.search);
   if (m) await poner('kv', 'conexion', m[1]);
   const id = m ? m[1] : await leer('kv', 'conexion');
-  if (id) API_URL = 'https://script.google.com/macros/s/' + id + '/exec';
+  if (id) { API_URL = 'https://script.google.com/macros/s/' + id + '/exec'; history.replaceState(null, '', './?c=' + id); }
   return !!id;
 }
 class SinRed extends Error {}
@@ -360,8 +361,14 @@ $('i-si').onclick = async () => { if (MARCO) { window.open(location.href, '_blan
 $('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-// En iPhone el ícono abre el link tal como está; con el manifiesto perdería la parte después del #.
-if (/iphone|ipad|ipod/i.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').remove();
+// El manifiesto se pone cuando ya se sabe la dirección: sw.js la agrega al inicio del ícono. En iPhone no hace falta, el ícono abre el link tal como está.
+async function manifiesto() {
+  if (MARCO || /iphone|ipad|ipod/i.test(navigator.userAgent) || !('serviceWorker' in navigator)) return;
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
+  document.head.append(h('link', { rel: 'manifest', href: 'manifest.webmanifest' + location.search }));
+}
 abrir().then(async () => { navigator.storage?.persist?.().catch(() => {});
-  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Falta el link completo'; $('agregar').hidden = true; $('nota').textContent = 'Abre la app una vez desde el link que te enviaron. Después puedes entrar desde el ícono.'; return; }
+  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca Instalar.'; return; }
+  manifiesto();
   const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
