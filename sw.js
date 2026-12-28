@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra sin internet. Los datos no pasan por aquí.
-const CAJA = 'casa-nube-1', ARCHIVOS = ['./', 'app.js', 'config.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
+const CAJA = 'casa-nube-3', ARCHIVOS = ['./', 'app.js', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CAJA).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('casa-nube') && k !== CAJA).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const guardar = (q, r) => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(CAJA).then(x => x.put(q, c)); } return r; };
@@ -11,3 +11,23 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => { const copia = await caches.match(e.request, { ignoreSearch: true }), red = fetch(e.request).then(r => guardar(e.request, r));
     if (!copia) return red; red.catch(() => {}); return Promise.race([red.catch(() => copia), new Promise(r => setTimeout(() => r(copia), 2500))]); })());
 });
+
+// Avisos: llegan vacíos y aquí se pide el texto para cada perfil guardado en este celular.
+const bd = () => new Promise((ok, no) => { const q = indexedDB.open('casa-nube', 1); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); q.onupgradeneeded = () => q.transaction.abort(); });
+const kv = (d, k, v) => new Promise((ok, no) => { const t = d.transaction('kv', v === undefined ? 'readonly' : 'readwrite'), o = t.objectStore('kv'), q = v === undefined ? o.get(k) : o.put(v, k); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); });
+async function mostrar() {
+  let n = 0; const ver = (t, x, tag) => { n++; return self.registration.showNotification(t, { body: x, icon: 'icono-192.png', tag, lang: 'es' }); };
+  try {
+    const d = await bd(), url = 'https://script.google.com/macros/s/' + await kv(d, 'conexion') + '/exec';
+    for (const p of await kv(d, 'perfiles') || []) {
+      const llave = await kv(d, 'llave-' + p); if (!llave || !await kv(d, 'aviso-' + p)) continue;
+      const r = await (await fetch(url, { method: 'POST', body: JSON.stringify({ llave, accion: 'avisos', datos: { desde: await kv(d, 'visto-' + p) || 0 } }) })).json();
+      if (!r.ok) continue;
+      for (const [i, a] of r.avisos.entries()) await ver('Casa Nube · ' + p, a, p + r.ahora + i);
+      await kv(d, 'visto-' + p, r.ahora);
+    }
+  } catch (e) {}
+  if (!n) await ver('Casa Nube', 'Hay una novedad. Abre la app para verla.', 'novedad');
+}
+self.addEventListener('push', e => e.waitUntil(mostrar()));
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(l => l[0] ? l[0].focus() : self.clients.openWindow('./'))); });

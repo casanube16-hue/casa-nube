@@ -24,6 +24,15 @@ const claves = async s => db ? op(s, 'readonly', o => o.getAllKeys()) : [...ram[
 const quitar = async (s, k) => db ? op(s, 'readwrite', o => o.delete(k)) : void ram[s].delete(k);
 
 // ---------- Conexión ----------
+// La dirección de Google no va escrita aquí porque este código es público: llega en el link (después del #) y el celular la guarda.
+let API_URL = '';
+async function direccion() {
+  const m = /^#([\w-]{40,120})$/.exec(location.hash);
+  if (m) await poner('kv', 'conexion', m[1]);
+  const id = m ? m[1] : await leer('kv', 'conexion');
+  if (id) API_URL = 'https://script.google.com/macros/s/' + id + '/exec';
+  return !!id;
+}
 class SinRed extends Error {}
 async function api(quien, accion, datos) {
   let r;
@@ -59,6 +68,7 @@ async function sincronizar() {
         if (e.codigo === 'llave' && c.quien === yo) { pedirCodigo(yo); break; }
       }
     }
+    // Refresca lo que hicieron los demás.
     if (yo && red !== false || yo && !(await cola()).length) try { await api(yo, 'estado'); red = true; } catch (e) { if (e instanceof SinRed) red = false; else if (e.codigo === 'llave') pedirCodigo(yo); }
   } finally { enviando = false; }
   await pintar(); limpiarFotos();
@@ -156,7 +166,8 @@ async function elegir(agregando) {
 }
 async function quitarPerfil(n) {
   if ((await cola()).some(c => c.quien === n)) return abrirHoja('Todavía no', h('p', {}, n + ' tiene piezas que no se han enviado. Conéctate a internet y espera a que se envíen antes de quitar el perfil.'));
-  api(n, 'salir').catch(() => {}).finally(async () => { await quitar('kv', 'llave-' + n); await quitar('kv', 'estado-' + n); });
+  const s = await suscripcion();
+  api(n, 'salir', { destino: s?.endpoint || '' }).catch(() => {}).finally(async () => { await quitar('kv', 'llave-' + n); await quitar('kv', 'estado-' + n); await quitar('kv', 'aviso-' + n); });
   await poner('kv', 'perfiles', (await perfiles()).filter(x => x !== n)); elegir(false);
 }
 async function pedirCodigo(n) {
@@ -175,7 +186,7 @@ async function entrar(n) {
   yo = n; E = await leer('kv', 'estado-' + n);
   if (!E) { try { await api(n, 'estado'); E = await leer('kv', 'estado-' + n); } catch (e) { yo = null; return e.codigo === 'llave' ? pedirCodigo(n) : abrirHoja('Sin conexión', h('p', {}, e.message)); } }
   f = await leer('kv', 'borrador-' + n) || { ...VACIO }; tab = TABS.filter(t => t[3].includes(E.rol))[0]?.[0]; semana = 0; busca = '';
-  ver(esTaller() ? 'casa' : 'admin'); await pintar(); tutorial(); sincronizar();
+  ver(esTaller() ? 'casa' : 'admin'); await pintar(); tutorial(); sincronizar(); avisar();
 }
 
 // ---------- Tutorial. Para anunciar algo nuevo, agrega un paso con un id que no exista. ----------
@@ -193,7 +204,7 @@ function pintarPaso() { const p = pasos[paso]; $('t-ic').replaceChildren(icono(p
   $('t-pasos').replaceChildren(...pasos.map((_, i) => h('i', { className: i <= paso ? 'on' : '' }))); $('t-pasos').hidden = pasos.length < 2; $('t-sig').textContent = paso < pasos.length - 1 ? 'Siguiente' : 'Entendido'; }
 async function tutorial(todos) { const v = await leer('kv', 'tutorial-' + yo) || []; pasos = PASOS.filter(p => p.r.includes(E.rol) && (todos || !v.includes(p.id))); paso = 0; if (pasos.length && !$('tuto').open) { pintarPaso(); $('tuto').showModal(); $('t-sig').focus(); } }
 $('t-sig').onclick = () => { if (++paso < pasos.length) pintarPaso(); else $('tuto').close(); }; $('t-omitir').onclick = () => $('tuto').close();
-$('tuto').onclose = () => { if (yo) poner('kv', 'tutorial-' + yo, PASOS.map(p => p.id)); }; $('vertuto').onclick = () => tutorial(true);
+$('tuto').onclose = () => { if (yo) poner('kv', 'tutorial-' + yo, PASOS.map(p => p.id)); avisar(); }; $('vertuto').onclick = () => tutorial(true);
 
 // ---------- Panel de Harvey y accesos separados ----------
 let tab = 'resumen', semana = 0, busca = '';
@@ -222,7 +233,7 @@ const lista = (l, fila, vacio) => h('ul', { className: 'card li2' }, l.length ? 
 function pintarPanel() {
   const ps = E.pedidos || [], ds = E.docs || [], c = $('a-cuerpo'), mis = TABS.filter(t => t[3].includes(E.rol));
   $('a-tit').textContent = E.rol === 'cobros' ? 'Cuentas por cobrar' : E.rol === 'facturas' ? 'Facturas' : tab === 'resumen' ? 'Hola, Harvey' : TABS.find(t => t[0] === tab)[2];
-  $('a-nav').hidden = mis.length < 2; $('a-red').hidden = red; $('prueba').hidden = $('vertuto').hidden = E.rol !== 'admin';
+  $('a-nav').hidden = mis.length < 2; $('a-red').hidden = red; $('vertuto').hidden = E.rol !== 'admin';
   $('a-nav').replaceChildren(...mis.map(([k, i, t]) => h('button', { 'aria-current': k === tab ? 'page' : 'false', on: () => irA(k) }, icono(i), t.split(' ')[0])));
   const pend = ps.filter(o => !listo(o)).sort(porEntrega), tarde = pend.filter(o => o.entrega && o.entrega < dia(0)), deben = ds.filter(saldo).sort((a, b) => saldo(b) - saldo(a)), deuda = deben.reduce((a, d) => a + saldo(d), 0);
   if (tab === 'resumen') {
@@ -310,6 +321,27 @@ function verDoc(d) { const n = nombreDoc(d), er = error(), t = num(d.tel) ? Stri
     d.conPagos && puede('admin', 'cobros') ? borrarBoton('Deshacer el último pago', er, async () => { await mandar('deshacerAbono', { id: d.id }); $('hoja').close(); }) : null,
     puede('admin', 'facturas') ? borrarBoton(d.tipo === 'cot' ? 'Borrar cotización' : 'Anular factura', er, async () => { await mandar('anularDoc', { id: d.id }); $('hoja').close(); }) : null); }
 
+// ---------- Avisos en el celular ----------
+const conAvisos = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const suscripcion = async () => { try { return conAvisos ? await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null; } catch (e) { return null; } };
+async function avisar() {
+  if (!conAvisos || !yo || !E?.avisos || $('tuto').open || $('instala').open || $('avisa').open || Notification.permission === 'denied') return;
+  if (Notification.permission === 'granted') return suscribir().catch(() => {});
+  if (Date.now() - (await leer('kv', 'avisos-luego') || 0) < 6048e5) return;
+  $('v-txt').textContent = E.rol === 'admin' ? 'Te avisamos cuando terminen un pedido o cuando uno se atrase.' : 'Te avisamos cuando te asignen un pedido y cuando uno esté por vencer.';
+  $('v-err').textContent = ''; $('avisa').showModal();
+}
+async function suscribir() {
+  const quien = yo, r = await navigator.serviceWorker.ready, clave = Uint8Array.from(atob(E.avisos.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clave });
+  if (await leer('kv', 'aviso-' + quien) === s.endpoint) return;
+  await api(quien, 'suscribir', { destino: s.endpoint });
+  if (!await leer('kv', 'visto-' + quien)) await poner('kv', 'visto-' + quien, Date.now());
+  await poner('kv', 'aviso-' + quien, s.endpoint);
+}
+$('v-si').onclick = async () => { try { if (await Notification.requestPermission() === 'granted') await suscribir(); $('avisa').close(); } catch (e) { $('v-err').textContent = 'No se pudieron activar. Intenta más tarde.'; } };
+$('v-no').onclick = () => $('avisa').close(); $('avisa').onclose = () => poner('kv', 'avisos-luego', Date.now());
+
 // ---------- Instalar en el celular ----------
 let instalar = null;
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -324,7 +356,11 @@ async function ofrecer() {
   $('instala').showModal();
 }
 $('i-si').onclick = async () => { const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
-$('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); };
+$('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-abrir().then(async () => { navigator.storage?.persist?.().catch(() => {}); const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
+// En iPhone el ícono abre el link tal como está; con el manifiesto perdería la parte después del #.
+if (/iphone|ipad|ipod/i.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').remove();
+abrir().then(async () => { navigator.storage?.persist?.().catch(() => {});
+  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Falta el link completo'; $('agregar').hidden = true; $('nota').textContent = 'Abre la app una vez desde el link que te enviaron. Después puedes entrar desde el ícono.'; return; }
+  const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
