@@ -95,7 +95,7 @@ function verFoto(img, clave, datos) {
 }
 const mini = (p, clase) => { if (!p.conFoto) { const s = h('span', { className: 'nofoto' }, icono('cama')); return s; }
   const i = h('img', { alt: 'Foto de ' + p.prod, className: clase || '', src: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' }); i.onclick = () => abrirHoja(p.prod + ' ' + p.med, h('img', { src: i.src, alt: i.alt, style: 'width:100%;border-radius:14px' })); return verFoto(i, p.id, { id: p.id }); };
-const referencia = o => { const i = h('img', { alt: 'Referencia de ' + o.prod, style: 'width:100%;border-radius:14px;min-height:120px' }); abrirHoja('Foto de referencia', i); verFoto(i, 'ref' + o.id, { pedido: o.id }); };
+const referencia = o => { const i = h('img', { alt: 'Ejemplo de ' + o.prod, style: 'width:100%;border-radius:14px;min-height:120px' }); abrirHoja('Foto de referencia', i); verFoto(i, 'ref' + o.id, { pedido: o.id }); };
 
 const ver = s => { for (const x of ['quien', 'casa', 'form', 'admin']) $('s-' + x).hidden = x !== s; scrollTo(0, 0); };
 async function pintar() { if (!yo || !E) return; if (esTaller()) return pintarTaller(); if (!$('a-cuerpo').contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) return pintarPanel(); }
@@ -111,18 +111,18 @@ async function pintarTaller() {
   $('barra').style.width = pc + '%'; $('meta').textContent = pc >= 100 ? '¡Meta cumplida!' : 'Vas en el ' + pc + '% de la meta';
   const n = $('net'), cuantas = faltan === 1 ? '1 cambio guardado en este celular' : faltan + ' cambios guardados en este celular', malo = c.find(x => x.error);
   n.hidden = !faltan && red && !!db; n.className = 'net wait';
-  n.replaceChildren(icono('espera'), h('span', {}, !db ? 'Este navegador no deja guardar datos. Si cierras, se pierden.' : !red ? 'Sin internet. ' + (faltan ? cuantas + (faltan === 1 ? '. Se envía solo' : '. Se envían solos') + ' cuando vuelva.' : 'Puedes seguir registrando.') : malo ? 'Falta enviar ' + faltan + '. ' + malo.error : 'Enviando. ' + cuantas + '.'));
+  n.replaceChildren(icono('espera'), h('span', {}, !db ? 'Aquí no se puede guardar sin internet. No cierres la app hasta que se envíe.' : !red ? 'Sin internet. ' + (faltan ? cuantas + (faltan === 1 ? '. Se envía solo' : '. Se envían solos') + ' cuando vuelva.' : 'Puedes seguir registrando.') : malo ? 'Falta enviar ' + faltan + '. ' + malo.error : 'Enviando. ' + cuantas + '.'));
   $('lista').replaceChildren(...mias.map(p => {
     const b = h('button', { 'aria-label': 'Borrar ' + p.prod + ' ' + p.med }, 'Borrar');
     b.onclick = async () => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = '¿Seguro?'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Borrar'; }, 3000); return; } await encolar('borrarPieza', { id: p.id }); await pintar(); sincronizar(); };
-    return h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('small', {}, pesos(p.valor) + (p.obs ? ' · ' + p.obs : '')), p.espera ? h('div', {}, h('small', { className: 'wait' }, 'Pendiente por enviar')) : null), b);
+    return h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('small', {}, pesos(p.valor) + (p.obs ? ' · ' + p.obs : '')), p.espera ? h('div', {}, h('small', { className: 'wait' }, 'Falta enviarla')) : null), b);
   }));
   if (!mias.length) $('lista').append(h('li', { style: 'display:block' }, 'Aún no has registrado nada.'));
   const ts = (E.pedidos || []).map(o => ({ ...o, hecho: o.hecho + porEnviar.filter(p => p.pedido === o.id && !(E.piezas || []).some(x => x.id === p.id)).length })).filter(o => o.hecho < o.cant).sort(porEntrega);
   $('compras').replaceChildren(...bloqueCompras());
   pendientes = ts; $('porhacer').hidden = !ts.length;
   $('tareas').replaceChildren(...ts.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
-    o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas && 'Tela: ' + o.telas, o.detalles].filter(Boolean).join(' · '))) : null, o.conFoto ? h('button', { className: 'txt', on: () => referencia(o) }, 'Ver referencia') : null),
+    o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas && 'Tela: ' + o.telas, o.detalles].filter(Boolean).join(' · '))) : null, o.conFoto ? h('button', { className: 'txt', on: () => referencia(o) }, 'Ver foto de ejemplo') : null),
     h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar'))));
 }
 const porEntrega = (a, b) => (a.entrega || '9') < (b.entrega || '9') ? -1 : 1;
@@ -167,9 +167,9 @@ const TALLER = ['Willy', 'Jonathan', 'Juan'];
 const perfiles = async () => await leer('kv', 'perfiles') || [];
 async function elegir(agregando) {
   const mios = await perfiles(), nuevos = agregando || !mios.length, lista = nuevos ? [...TALLER, ...Object.keys(OTROS)].filter(n => !mios.includes(n)) : mios;
-  $('pregunta').textContent = nuevos ? (mios.length ? '¿Qué perfil quieres agregar?' : '¿Quién va a usar este celular?') : '¿Con qué perfil quieres entrar?';
-  $('nota').textContent = nuevos ? 'Escribes tu código una sola vez. Este celular lo recuerda.' : 'Estos son los perfiles guardados en este celular.';
-  $('agregar').hidden = !mios.length; $('agregar').textContent = nuevos ? 'Volver a mis perfiles' : 'Agregar otro perfil'; $('agregar').onclick = () => elegir(!nuevos);
+  $('pregunta').textContent = nuevos ? (mios.length ? '¿Quién más va a entrar?' : '¿Quién va a usar este celular?') : '¿Quién eres?';
+  $('nota').textContent = nuevos ? 'Escribes tu código una sola vez. Este celular lo recuerda.' : 'Toca tu nombre para entrar.';
+  $('agregar').hidden = !mios.length; $('agregar').textContent = nuevos ? 'Volver' : 'Entrar con otro nombre'; $('agregar').onclick = () => elegir(!nuevos);
   $('personas').replaceChildren(...lista.map(n => h('div', { className: 'fila' }, h('button', { on: () => nuevos ? pedirCodigo(n) : entrar(n) }, h('span', { className: 'av' }, OTROS[n] ? icono(OTROS[n][0]) : n[0]), h('span', {}, OTROS[n] ? OTROS[n][1] : n)),
     nuevos ? null : h('button', { className: 'quitar', 'aria-label': 'Quitar ' + n + ' de este celular', on: () => quitarPerfil(n) }, 'Quitar'))));
   ver('quien');
@@ -201,28 +201,41 @@ async function entrar(n) {
 }
 
 // ---------- Tutorial. Para anunciar algo nuevo, agrega un paso con un id que no exista. ----------
+// Cada paso señala el botón de verdad: s lo busca, y t dice en qué sección está. Si ahora no sale en la pantalla, el paso se deja para cuando salga.
+const elBoton = t => [...document.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(t)), uno = q => { const e = document.querySelector(q); return e?.offsetParent ? e : null; };
 const PASOS = [
-  { id: 'registrar', r: ['taller'], ic: 'cam', t: 'Registra con una foto', x: 'Toca "Registrar pieza", toma la foto, elige el producto y la medida, y guarda.' },
-  { id: 'sin-internet', r: ['taller'], ic: 'espera', t: 'Si se va el internet, sigue', x: 'La pieza queda guardada en tu celular con su foto. Se envía cuando vuelva el internet y tengas la app abierta.' },
-  { id: 'elegir-pedido', r: ['taller'], ic: 'ok', t: 'Di cuál pedido estás subiendo', x: 'Al registrar la pieza, toca el pedido que te asignaron. Se llena solo y queda marcado como hecho.' },
-  { id: 'falta', r: ['taller'], ic: 'compra', t: 'Avisa si falta algo', x: 'Toca "Avisar que falta algo", marca madera, tela o lo que sea y di si queda poco o se acabó. A Harvey le llega el aviso.' },
-  { id: 'por-hacer', r: ['taller'], ic: 'lista', t: 'Mira lo que tienes por hacer', x: 'Los pedidos que te asignan salen en tu pantalla. Registra cada pieza con su propia foto y el pedido avanza solo.' },
-  { id: 'adm-panel', r: ['admin'], ic: 'casa', t: 'Todo en un solo panel', x: 'Ves quién te debe, cuánto debes pagar, tus gastos y qué falta por producir.' },
-  { id: 'resumen-dia', r: ['admin'], ic: 'casa', t: 'Resumen de cada día', x: 'Arriba ves cuánto gastaste, cuánto te pagaron y qué hicieron los muchachos hoy o ayer.' },
-  { id: 'compras', r: ['admin'], ic: 'compra', t: 'Tu lista de compras', x: 'En Resumen, "Por comprar" junta lo que agregas tú y lo que piden los muchachos. Cuando lo compres, toca "Ya lo compré" y anota cuánto costó.' },
-  { id: 'hablar', r: ['admin'], ic: 'mic', t: 'Dilo y se llena solo', x: 'Toca "Hablar" y di, por ejemplo: un combo 3D de 1.40 para Carlos, que lo haga Juan. Revisas y guardas.' },
-  { id: 'adm-pedido', r: ['admin', 'pedidos'], ic: 'lista', t: 'Sube lo que hay que producir', x: 'Lo que asignas le sale al muchacho en su celular. El avance se actualiza cuando registra la pieza.' },
-  { id: 'adm-venta', r: ['admin', 'facturas'], ic: 'fac', t: 'Cotiza, factura y envía', x: 'Convierte una cotización en factura con un toque y envía el PDF por WhatsApp.' },
-  { id: 'cobros', r: ['cobros'], ic: 'cobro', t: 'Mira quién debe', x: 'Cuando un cliente pague, toca "Registrar pago" y la deuda baja para todos.' },
-  { id: 'clientes', r: ['admin', 'facturas', 'pedidos', 'cobros'], ic: 'perfil', t: 'Tus clientes ya salen solos', x: 'Toca el campo Cliente y elige. Si es nuevo, queda guardado. Da igual si lo escribes con mayúsculas o tildes: es el mismo.' },
-  { id: 'precios', r: ['admin', 'facturas'], ic: 'fac', t: 'La factura se llena casi sola', x: 'Elige el cliente y salen su NIT, teléfono, ciudad y dirección. Tú pones el precio. El número y el total salen solos, y el PDF queda en Drive.' },
-  { id: 'perfiles', r: ['taller', 'admin', 'pedidos', 'facturas', 'cobros'], ic: 'perfil', t: 'El celular te recuerda', x: 'Ya no tienes que escribir el código cada vez. Si usas varios perfiles, toca "Cambiar".' }];
-let pasos = [], paso = 0;
-function pintarPaso() { const p = pasos[paso]; $('t-ic').replaceChildren(icono(p.ic)); $('t-tit').textContent = p.t; $('t-txt').textContent = p.x;
-  $('t-pasos').replaceChildren(...pasos.map((_, i) => h('i', { className: i <= paso ? 'on' : '' }))); $('t-pasos').hidden = pasos.length < 2; $('t-sig').textContent = paso < pasos.length - 1 ? 'Siguiente' : 'Entendido'; }
-async function tutorial(todos) { const v = await leer('kv', 'tutorial-' + yo) || []; pasos = PASOS.filter(p => p.r.includes(E.rol) && (todos || !v.includes(p.id))); paso = 0; if (pasos.length && !$('tuto').open) { pintarPaso(); $('tuto').showModal(); $('t-sig').focus(); } }
-$('t-sig').onclick = () => { if (++paso < pasos.length) pintarPaso(); else $('tuto').close(); }; $('t-omitir').onclick = () => $('tuto').close();
-$('tuto').onclose = () => { if (yo) poner('kv', 'tutorial-' + yo, PASOS.map(p => p.id)); avisar(); }; $('vertuto').onclick = () => tutorial(true);
+  { id: 'registrar', r: ['taller'], ic: 'cam', s: () => $('nueva'), t: 'Cuando termines una pieza, toca aquí', x: 'Le tomas la foto y dices qué hiciste.' },
+  { id: 'form-foto', r: ['taller'], ic: 'cam', t: 'Primero la foto', x: 'Toca aquí y se abre la cámara.', v: 'form', s: () => uno('.foto') },
+  { id: 'form-prod', r: ['taller'], ic: 'cama', t: 'Después di qué hiciste', x: 'Toca aquí y escoge de la lista. Abajo tocas la medida.', v: 'form', s: () => $('prod') },
+  { id: 'form-listo', r: ['taller'], ic: 'ok', t: 'Y al final toca aquí', x: 'Listo. Ya queda anotada para tu pago.', v: 'form', s: () => $('guardar') },
+  { id: 'por-hacer', r: ['taller'], ic: 'lista', s: () => uno('#tareas li'), t: 'Esto es lo que te toca hacer', x: 'Cuando lo termines, toca "Registrar" y tómale la foto.' },
+  { id: 'falta', r: ['taller'], ic: 'compra', s: () => elBoton('Avisar que falta'), t: '¿Falta madera, tela u otra cosa?', x: 'Toca aquí, escoge qué falta y a Harvey le llega.' },
+  { id: 'sin-internet', r: ['taller'], ic: 'espera', t: '¿No hay internet? Sigue igual', x: 'Todo queda guardado en tu celular. Cuando vuelva el internet, abre la app y se manda solo.' },
+  { id: 'hablar', r: ['admin'], tab: 'resumen', ic: 'mic', s: () => elBoton('Hablar'), t: 'Toca aquí y di lo que necesitas', x: 'Por ejemplo: "Dos combos 3D de 1.40 para Carlos, que los haga Juan". Se llena solo.' },
+  { id: 'resumen-dia', r: ['admin'], tab: 'resumen', ic: 'casa', s: () => uno('#a-cuerpo ul'), t: 'Así va tu día', x: 'Lo que gastaste, lo que te pagaron y lo que hicieron los muchachos.' },
+  { id: 'adm-panel', r: ['admin'], tab: 'resumen', ic: 'casa', s: () => uno('.cifras'), t: 'Así van tus cuentas', x: 'Quién te debe, cuánto debes y qué falta por hacer. Toca un cuadro para ver más.' },
+  { id: 'compras', r: ['admin'], tab: 'resumen', ic: 'compra', s: () => elBoton('Agregar a la lista'), t: '¿Hay que comprar algo? Toca aquí', x: 'Abajo también sale lo que piden los muchachos. Cuando lo compres, toca "Ya lo compré".' },
+  { id: 'adm-pedido', r: ['admin', 'pedidos'], tab: 'produccion', ic: 'lista', s: () => elBoton('Subir pedido'), t: 'Aquí mandas un trabajo', x: 'Escribes qué hay que hacer y escoges quién lo hace. Le sale en su celular.' },
+  { id: 'adm-venta', r: ['admin', 'facturas'], tab: 'ventas', ic: 'fac', s: () => elBoton('Nueva cotización'), t: 'Aquí haces una factura', x: 'Escoges el cliente y pones el precio. Lo demás sale solo. Después la mandas por WhatsApp.' },
+  { id: 'cobros', r: ['admin', 'cobros'], tab: 'ventas', ic: 'cobro', s: () => elBoton('Registrar pago'), t: '¿Un cliente te pagó? Toca aquí', x: 'Busca al cliente, toca "Registrar pago" y escribe cuánto te dio.' },
+  { id: 'clientes', r: ['admin', 'facturas', 'pedidos', 'cobros'], ic: 'perfil', s: () => elBoton('Clientes'), t: 'Aquí están tus clientes', x: 'Los escribes una sola vez. Después salen solos en las facturas y los pedidos.' },
+  { id: 'pagos', r: ['admin'], tab: 'pagos', ic: 'cobro', s: () => uno('#a-cuerpo ul'), t: 'Aquí ves cuánto pagarle a cada uno', x: 'Más abajo anotas tus gastos.' },
+  { id: 'perfiles', r: ['taller', 'admin', 'pedidos', 'facturas', 'cobros'], tab: 'resumen', ic: 'perfil', s: () => esTaller() ? $('cambiar') : $('a-cambiar'), t: '¿Va a entrar otra persona?', x: 'Toca aquí para cambiar. Tu código no se borra.' }];
+let pasos = [], paso = 0, tabAntes = '', vistos = [];
+// Pone la pantalla del paso y devuelve lo que hay que señalar.
+function irPaso(p) { if (esTaller()) { const s = p.v || 'casa'; if ($('s-' + s).hidden) { ver(s); if (s === 'form') llenar(); } } else if (p.tab && p.tab !== tab && TABS.some(t => t[0] === p.tab && t[3].includes(E.rol))) irA(p.tab); return p.s?.(); }
+function senalar() { const e = pasos[paso]?.s?.(), fo = $('t-foco'), c = $('t-caja'); $('tuto').classList.toggle('con', !!e); fo.hidden = !e; c.style.top = ''; if (!e) return;
+  const alto = innerHeight, m = c.offsetHeight + 40; let q = e.getBoundingClientRect(); const fijo = e.closest('header') && q.top >= 0; if (!fijo) { scrollBy({ top: q.top - Math.max(16, (alto - m - Math.min(q.height, alto - m)) / 2), behavior: 'instant' }); q = e.getBoundingClientRect(); }
+  const abajo = q.bottom + 24 > alto - c.offsetHeight, y1 = Math.max(6, q.top - 7), y2 = Math.min(alto - 6, q.bottom + 7), fin = abajo ? y2 : Math.min(y2, alto - c.offsetHeight - 30);
+  if (abajo && q.top > m) c.style.top = '0'; fo.className = c.style.top ? 'sube' : ''; Object.assign(fo.style, { left: Math.max(5, q.left - 7) + 'px', width: Math.min(innerWidth - 10, q.width + 14) + 'px', top: y1 + 'px', height: (c.style.top ? y2 : fin) - y1 + 'px' }); }
+function pintarPaso() { while (paso < pasos.length) { const p = pasos[paso]; if (!irPaso(p) && p.s) { pasos.splice(paso, 1); continue; } break; }
+  const p = pasos[paso]; if (!p) return false; vistos.push(p.id); $('t-ic').replaceChildren(icono(p.ic)); $('t-tit').textContent = p.t; $('t-txt').textContent = p.x;
+  $('t-pasos').replaceChildren(...pasos.map((_, i) => h('i', { className: i <= paso ? 'on' : '' }))); $('t-pasos').hidden = pasos.length < 2; $('t-sig').textContent = paso < pasos.length - 1 ? 'Siguiente' : 'Listo'; if ($('tuto').open) senalar(); return true; }
+async function tutorial(todos) { const v = await leer('kv', 'tutorial2-' + yo) || []; if (!yo || !E || $('tuto').open || $('hoja').open || $('instala').open || !$('s-form').hidden) return; pasos = PASOS.filter(p => p.r.includes(E.rol) && (todos || !v.includes(p.id))); paso = 0; vistos = []; tabAntes = tab;
+  if (pasos.length && pintarPaso()) { $('tuto').showModal(); senalar(); $('t-sig').focus(); } else cerrarTuto(); }
+function cerrarTuto() { if (!yo || !E) return; if (esTaller()) { if (!$('s-form').hidden) { ver('casa'); pintar(); } } else if (tabAntes && tab !== tabAntes) irA(tabAntes); }
+$('t-sig').onclick = () => { if (++paso >= pasos.length || !pintarPaso()) $('tuto').close(); }; $('t-omitir').onclick = () => { vistos = pasos.map(p => p.id).concat(vistos); $('tuto').close(); }; addEventListener('resize', () => { if ($('tuto').open) senalar(); });
+$('tuto').onclose = async () => { const q = yo; cerrarTuto(); scrollTo(0, 0); if (q) await poner('kv', 'tutorial2-' + q, [...new Set([...await leer('kv', 'tutorial2-' + q) || [], ...vistos])]); avisar(); }; $('vertuto').onclick = () => tutorial(true);
 
 // ---------- Panel de Harvey y accesos separados ----------
 let tab = 'resumen', semana = 0, busca = '';
@@ -331,12 +344,12 @@ const medidasDe = p => { const c = E.catalogo.find(c => norm(c.n) === norm(p)); 
 const telas = () => unicos([...(E.pedidos || [])].reverse().map(o => o.telas));
 const totalDe = i => i.t || i.c * i.v;
 
-function formPedido(o, cliente = '', pre) { const f = o ? { ...o, cant: String(o.cant), foto: '' } : { estado: 'No empezado', cliente, prod: '', med: '', cant: '1', resp: '', entrega: dia(7), telas: '', detalles: '', foto: '', ...pre }, op = nid(), er = error(), txt = h('span', {}, o?.conFoto ? 'Ya tiene foto de referencia. Toca para cambiarla.' : 'Agregar foto de referencia (opcional)');
+function formPedido(o, cliente = '', pre) { const f = o ? { ...o, cant: String(o.cant), foto: '' } : { estado: 'No empezado', cliente, prod: '', med: '', cant: '1', resp: '', entrega: dia(7), telas: '', detalles: '', foto: '', ...pre }, op = nid(), er = error(), txt = h('span', {}, o?.conFoto ? 'Ya tiene foto de referencia. Toca para cambiarla.' : 'Agregar foto de ejemplo (si quieres)');
   const ref = h('label', { className: 'foto', style: 'height:84px;margin-top:20px;font-size:16px' }, txt, h('input', { type: 'file', accept: 'image/*', className: 'vh', onchange: async e => { const a = e.target.files[0]; if (!a) return; try { f.foto = await comprimir(a); txt.textContent = 'Foto lista. Toca para cambiarla.'; } catch (x) { er.textContent = 'No se pudo leer esa foto.'; } } }));
   const med = combo('Medida', f, 'med', () => medidasDe(f.prod), { a: { placeholder: 'Ej: 1.40' } }), unaMed = () => { const m = medidasDe(f.prod); if (!f.med && m.length === 1) med.poner(m[0]); };
   unaMed(); abrirHoja(o ? 'Editar pedido' : 'Subir pedido', dijiste(pre), campoCliente(f), combo('Producto', f, 'prod', productos, { al: unaMed, a: { placeholder: 'Toca para elegir' } }),
     h('div', { className: 'dos' }, med, campo('Cantidad', f, 'cant', { a: { inputMode: 'numeric' } })), elige('¿Quién lo hace?', f, 'resp', [...E.taller.map(n => [n, n]), ['', 'Sin asignar']]),
-    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), combo('Tela (opcional)', f, 'telas', telas), campo('Detalles (opcional)', f, 'detalles'), elige('Estado', f, 'estado', estados()), ref, er,
+    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), combo('Tela (si quieres)', f, 'telas', telas), campo('Detalles (si quieres)', f, 'detalles'), elige('Estado', f, 'estado', estados()), ref, er,
     boton(o ? 'Guardar cambios' : 'Mandar a producir', er, async () => { const cant = num(f.cant); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !f.prod.trim() ? 'Falta el producto.' : !cant ? 'Falta la cantidad.' : ''; if (er.textContent) return;
       await mandar('pedido', { id: o?.id, op, cliente: f.cliente, prod: f.prod, med: f.med, cant, resp: f.resp, entrega: f.entrega, telas: f.telas, detalles: f.detalles, estado: f.estado, foto: f.foto }); if (o && f.foto) await quitar('fotos', 'ref' + o.id); $('hoja').close(); }),
     o ? borrarBoton('Borrar pedido', er, async () => { await mandar('borrarPedido', { id: o.id }); $('hoja').close(); }) : null); }
@@ -357,7 +370,7 @@ function formDoc(pre = {}) { const id = nid(), f = { tipo: 'cot', cliente: '', t
       f.items.length > 1 ? h('button', { className: 'txt', on: () => { f.items.splice(i, 1); pin(); } }, 'Quitar producto') : null); unaMed(); if (it.v && !it.t) deUno(); return caja; };
   const pin = () => { li.replaceChildren(...f.items.map(linea)); mas.hidden = f.items.length >= 12; sum(); };
   const ex = () => extra.replaceChildren(...f.tipo === 'fac' ? [h('label', {}, 'Fecha de la factura', h('input', { type: 'date', value: f.fecha, oninput: e => f.fecha = e.target.value })), chk('Ya está pagada', f, 'pagada'), f.dePedido ? null : chk('Mandar a producir', f, 'producir'), h('small', {}, 'El número sale solo. El PDF queda en Drive y la deuda en Cuentas por cobrar.')].filter(Boolean) : [h('small', {}, 'La cotización no cuenta como deuda. Vale por 15 días.')]);
-  const pd = () => datos.replaceChildren(campo('Teléfono (opcional)', f, 'tel', { a: { inputMode: 'tel' } }), h('details', { open: !!(f.nit || f.ciudad || f.dir) }, h('summary', {}, 'NIT, ciudad y dirección'), campo('NIT o cédula', f, 'nit'), combo('Ciudad', f, 'ciudad', () => misClientes().map(c => c.ciudad)), campo('Dirección', f, 'dir')));
+  const pd = () => datos.replaceChildren(campo('Teléfono (si quieres)', f, 'tel', { a: { inputMode: 'tel' } }), h('details', { open: !!(f.nit || f.ciudad || f.dir) }, h('summary', {}, 'NIT, ciudad y dirección'), campo('NIT o cédula', f, 'nit'), combo('Ciudad', f, 'ciudad', () => misClientes().map(c => c.ciudad)), campo('Dirección', f, 'dir')));
   let puesto = ''; const cli = () => { const c = elCliente(f.cliente), k = c ? norm(c.n) : ''; if (k === puesto) return; if (c || puesto) { for (const x of ['tel', 'nit', 'ciudad', 'dir']) f[x] = c?.[x] || ''; pd(); } puesto = k; };
   pin(); ex(); pd(); cli();
   abrirHoja('Nueva venta', dijiste(pre), elige('¿Qué vas a hacer?', f, 'tipo', [['cot', 'Cotización'], ['fac', 'Factura']], ex), campoCliente(f, cli), datos, li, mas, tt, extra, er,
@@ -371,9 +384,9 @@ function bloqueCompras() { const l = E.compras || [], adm = puede('admin');
       h('div', { className: 'acc' }, adm ? h('button', { on: () => formComprado(c) }, 'Ya lo compré') : null, adm || c.quien === yo ? accion('Quitar', () => mandar('quitarFalta', { id: c.id }), true) : null)), 'No falta nada por ahora.')] : []]; }
 function formFalta(pre) { const f = { cosas: [], otra: '', queda: '', nota: '', ...pre }, id = nid(), er = error(), d = h('div', { className: 'chips' });
   const pin = () => d.replaceChildren(...unicos([...COSAS, ...f.cosas]).map(x => h('button', { type: 'button', 'aria-pressed': String(f.cosas.includes(x)), on: () => { f.cosas = f.cosas.includes(x) ? f.cosas.filter(y => y !== x) : [...f.cosas, x]; pin(); } }, x))); pin();
-  abrirHoja(puede('admin') ? 'Agregar a la lista de compras' : '¿Qué hace falta?', dijiste(pre), h('p', { style: 'margin-bottom:12px' }, 'Toca todo lo que haga falta.'), d, campo('Otra cosa (opcional)', f, 'otra', { a: { placeholder: 'Ej: patas, cierres' } }), elige('¿Cuánto queda?', f, 'queda', [['Queda poco', 'Queda poco'], ['Se acabó', 'Se acabó']]), campo('Detalle (opcional)', f, 'nota', { a: { placeholder: 'Ej: tela gris, 5 metros' } }), er,
+  abrirHoja(puede('admin') ? 'Agregar a la lista de compras' : '¿Qué hace falta?', dijiste(pre), h('p', { style: 'margin-bottom:12px' }, 'Toca todo lo que haga falta.'), d, campo('Otra cosa (si quieres)', f, 'otra', { a: { placeholder: 'Ej: patas, cierres' } }), elige('¿Cuánto queda?', f, 'queda', [['Queda poco', 'Queda poco'], ['Se acabó', 'Se acabó']]), campo('Detalle (si quieres)', f, 'nota', { a: { placeholder: 'Ej: tela gris, 5 metros' } }), er,
     boton(puede('admin') ? 'Agregar' : 'Avisar a Harvey', er, async () => { const cosas = [...f.cosas, ...f.otra.split(',')].map(x => x.trim()).filter(Boolean); er.textContent = !cosas.length ? 'Elige qué hace falta.' : ''; if (er.textContent) return; await mandar('falta', { id, cosas, queda: f.queda, nota: f.nota.trim() }); $('hoja').close(); })); }
-function formComprado(c) { const f = { v: '' }, er = error(); abrirHoja('Ya compré ' + c.que.toLowerCase(), campo('¿Cuánto costó? (opcional)', f, 'v', { a: { inputMode: 'numeric' } }), h('small', {}, 'Si lo escribes, queda también en Gastos.'), er, boton('Guardar', er, async () => { await mandar('comprado', { id: c.id, v: num(f.v) }); $('hoja').close(); })); }
+function formComprado(c) { const f = { v: '' }, er = error(); abrirHoja('Ya compré ' + c.que.toLowerCase(), campo('¿Cuánto costó? (si quieres)', f, 'v', { a: { inputMode: 'numeric' } }), h('small', {}, 'Si lo escribes, queda también en Gastos.'), er, boton('Guardar', er, async () => { await mandar('comprado', { id: c.id, v: num(f.v) }); $('hoja').close(); })); }
 
 // ---------- Hablar: se dice una frase y se abre el formulario ya lleno. Nada se guarda sin revisarlo. ----------
 const dijiste = p => p?.dijo ? h('p', { className: 'dijo' }, 'Revisa antes de guardar. Dijiste: “' + p.dijo + '”') : null;
@@ -460,7 +473,7 @@ function formCliente(c) { const f = { n: '', tel: '', nit: '', ciudad: '', dir: 
     c ? borrarBoton('Quitar de la lista', er, async () => { await mandar('quitarCliente', { n: c.n }); verClientes(); }) : null); }
 const botonClientes = () => h('button', { className: 'main claro', style: 'margin-top:12px', on: verClientes }, 'Clientes');
 function formCuenta(d) { const f = d ? { cliente: d.cliente, num: d.num, fecha: d.fecha, v: String(d.valor), abono: '' } : { cliente: '', num: '', fecha: dia(0), v: '', abono: '' }, op = nid(), er = error();
-  abrirHoja(d ? 'Editar cuenta' : 'Anotar una deuda', d ? null : h('p', {}, 'Para una deuda que no salió de una factura de la app.'), campoCliente(f), campo('Valor', f, 'v', { a: { inputMode: 'numeric' } }), h('div', { className: 'dos' }, campo('N.º (opcional)', f, 'num'), h('label', {}, 'Fecha', h('input', { type: 'date', value: f.fecha || '', oninput: e => f.fecha = e.target.value }))), d ? null : campo('Ya abonó (opcional)', f, 'abono', { a: { inputMode: 'numeric' } }), er,
+  abrirHoja(d ? 'Editar cuenta' : 'Anotar una deuda', d ? null : h('p', {}, 'Para una deuda que no salió de una factura de la app.'), campoCliente(f), campo('Valor', f, 'v', { a: { inputMode: 'numeric' } }), h('div', { className: 'dos' }, campo('N.º (si quieres)', f, 'num'), h('label', {}, 'Fecha', h('input', { type: 'date', value: f.fecha || '', oninput: e => f.fecha = e.target.value }))), d ? null : campo('Ya abonó (si quieres)', f, 'abono', { a: { inputMode: 'numeric' } }), er,
     boton(d ? 'Guardar cambios' : 'Guardar deuda', er, async () => { er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !num(f.v) ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('cuenta', { id: d?.id, op, cliente: f.cliente, num: f.num, fecha: f.fecha, v: num(f.v), abono: num(f.abono) }); $('hoja').close(); })); }
 function convertir(d) { const f = { producir: true }, er = error(); abrirHoja('Convertir en factura', h('p', {}, d.cliente + ' aceptó la cotización ' + d.num + ' por ' + pesos(d.valor) + '. Quedará como deuda hasta que registres el pago.'), chk('Mandar a producir', f, 'producir'), er,
   boton('Convertir', er, async () => nuevoDoc((await mandar('convertir', { id: d.id, producir: f.producir })).doc))); }
@@ -488,7 +501,8 @@ async function avisar() {
   if (!conAvisos || !yo || !E?.avisos || $('tuto').open || $('instala').open || $('avisa').open || Notification.permission === 'denied') return;
   if (Notification.permission === 'granted') return suscribir().catch(() => {});
   if (Date.now() - (await leer('kv', 'avisos-luego') || 0) < 6048e5) return;
-  $('v-txt').textContent = E.rol === 'admin' ? 'Te avisamos cuando terminen un pedido o cuando uno se atrase.' : 'Te avisamos cuando te asignen un pedido y cuando uno esté por vencer.';
+  $('v-txt').textContent = E.rol === 'admin' ? 'Tu celular suena cuando terminen un trabajo o cuando uno se atrase. Toca "Sí, avísame" y después esto:' : 'Tu celular suena cuando te manden un trabajo o cuando ya casi haya que entregarlo. Toca "Sí, avísame" y después esto:';
+  $('v-dib').innerHTML = `<svg viewBox="0 0 280 90" aria-hidden="true">${caja(8, 4, 264, 82, 16)}${letra('No permitir', 78, 45, 's m')}${caja(146, 18, 114, 54, 22, 'aro')}${letra('Permitir', 203, 45, 'f m')}</svg>`;
   $('v-err').textContent = ''; $('avisa').showModal();
 }
 async function suscribir() {
@@ -559,7 +573,18 @@ async function ofrecer() {
 $('i-si').onclick = async () => { if (MARCO) { window.open(location.href + '&i=1', '_blank', 'noopener'); return $('instala').close(); } const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
 $('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// La app se actualiza sola: al abrirla o volver a ella busca la versión nueva y la carga cuando nadie está llenando nada.
+let nueva = false;
+async function renovar() {
+  if (!nueva || enviando || !$('s-form').hidden || document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  nueva = false; try { if (yo) sessionStorage.setItem('seguir', yo); } catch (e) {} location.reload();
+}
+if ('serviceWorker' in navigator) {
+  const habia = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia) { nueva = true; renovar(); } });
+  navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); })).catch(() => {});
+  setInterval(renovar, 3000);
+}
 // El manifiesto se pone cuando ya se sabe la dirección: sw.js la agrega al inicio del ícono. En iPhone no hace falta, el ícono abre el link tal como está.
 async function manifiesto() {
   if (MARCO || IOS || !('serviceWorker' in navigator)) return;
@@ -570,4 +595,5 @@ async function manifiesto() {
 abrir().then(async () => { navigator.storage?.persist?.().catch(() => {});
   if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca "Descargar la app".'; return; }
   manifiesto();
-  const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
+  const m = await perfiles(); let sigue = null; try { sigue = sessionStorage.getItem('seguir'); sessionStorage.removeItem('seguir'); } catch (e) {}
+  if (m.length === 1 || m.includes(sigue)) await entrar(m.includes(sigue) ? sigue : m[0]); else await elegir(false); ofrecer(); });
