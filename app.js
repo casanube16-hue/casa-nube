@@ -243,9 +243,13 @@ $('tuto').onclose = async () => { const q = yo; cerrarTuto(); scrollTo(0, 0); if
 let tab = 'resumen', semana = 0, busca = '';
 const TABS = [['resumen', 'casa', 'Resumen', ['admin']], ['produccion', 'lista', 'Producción', ['admin', 'pedidos']], ['ventas', 'fac', 'Ventas', ['admin', 'facturas', 'cobros']], ['pagos', 'cobro', 'Pagos y gastos', ['admin']]];
 const LISTOS = ['En stock (terminado)', 'Entregado'], ESTADOS = ['No empezado', 'En Proceso', 'Urgente', ...LISTOS];
-const estados = () => (E.estados || ESTADOS).map(e => [e, e === LISTOS[0] ? 'Terminado' : e]);
+const COLORES = { 'No empezado': '#6B7280', 'En Proceso': '#16A34A', Urgente: '#EA580C', [LISTOS[0]]: '#7C3AED', Entregado: '#2563EB' };
+const nomEstado = e => e === LISTOS[0] ? 'Terminado' : e, colorDe = e => (E.colores || COLORES)[e] || '#0EA5E9';
+const estados = () => (E.estados || ESTADOS).map(e => [e, nomEstado(e)]);
+const punto = c => h('i', { className: 'punto', style: 'background:' + c, 'aria-hidden': 'true' });
 let quien = '', enEstado = '', ayer = false;
 const pill = (t, c) => h('span', { className: 'pill ' + c }, t);
+const pillEstado = e => h('span', { className: 'pill est', style: '--c:' + colorDe(e) }, nomEstado(e));
 const irA = t => { tab = t; busca = quien = enEstado = ''; pintarPanel(); scrollTo(0, 0); };
 const saldo = d => d.tipo === 'fac' ? Math.max(0, d.valor - d.abono) : 0;
 const listo = o => LISTOS.includes(o.estado) || o.hecho >= o.cant;
@@ -255,12 +259,12 @@ const cuentas = s => { const p = E.piezas.filter(x => iso(domingo(x.ts)) === s),
   return E.taller.map(n => { const m = p.filter(x => x.quien === n), gana = m.reduce((a, x) => a + x.valor, 0); return { n, piezas: m, gana, pagado: pg[n] || 0, debe: Math.max(0, gana - (pg[n] || 0)) }; }); };
 
 const filaPedido = o => { const l = listo(o), tarde = !l && o.entrega && o.entrega < dia(0);
-  return h('li', {}, h('div', { className: 'row' }, h('b', {}, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), l ? pill(o.estado === 'Entregado' ? 'Entregado' : 'Terminado', 'bien') : tarde ? pill('Atrasado', 'mal') : o.estado === 'Urgente' ? pill('Urgente', 'mal') : pill(o.hecho || o.estado === 'En Proceso' ? 'En proceso' : 'Por hacer', 'esp')),
+  return h('li', {}, h('div', { className: 'row' }, h('b', {}, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('span', { className: 'pills' }, tarde ? pill('Atrasado', 'mal') : null, pillEstado(l ? (o.estado === 'Entregado' ? o.estado : LISTOS[0]) : o.hecho && o.estado === 'No empezado' ? 'En Proceso' : o.estado))),
     h('small', {}, o.cliente + ' · ' + (o.resp || 'Sin asignar') + (l ? '' : ' · Entrega ' + fecha(o.entrega))), o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas, o.detalles].filter(Boolean).join(' · '))) : null,
     h('div', { className: 'avance' }, h('i', { style: 'width:' + Math.min(100, (l ? 1 : o.hecho / o.cant) * 100) + '%' })), h('div', { className: 'row' }, h('small', {}, o.hecho + ' de ' + o.cant + ' registradas'), h('button', { className: 'txt', on: () => cambiarEstado(o) }, 'Estado')),
     h('div', { className: 'acc' }, h('button', { on: () => formPedido(o) }, 'Editar'), puede('admin') ? h('button', { on: () => formDoc({ tipo: 'fac', cliente: o.cliente, producir: false, dePedido: true, items: [{ prod: o.prod, med: o.med, c: String(o.cant), v: '', t: '' }] }) }, 'Facturar') : null)); };
 function cambiarEstado(o) { const f = { estado: o.estado }, er = error();
-  abrirHoja('Estado del pedido', h('p', {}, o.cant + ' × ' + o.prod + ' ' + o.med + ' de ' + o.cliente), elige('', f, 'estado', estados()), er, boton('Guardar estado', er, async () => { await mandar('pedido', { ...o, estado: f.estado }); $('hoja').close(); })); }
+  abrirHoja('Estado del pedido', h('p', {}, o.cant + ' × ' + o.prod + ' ' + o.med + ' de ' + o.cliente), eligeEstado('', f), er, boton('Guardar estado', er, async () => { await mandar('pedido', { ...o, estado: f.estado }); $('hoja').close(); })); }
 const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : d.manual ? 'Cuenta' : 'Factura') + (d.num ? ' ' + d.num : '');
 const filaDoc = d => h('li', {}, h('div', { className: 'row' }, h('b', {}, d.cliente), d.tipo === 'cot' ? pill('Cotización', 'esp') : saldo(d) ? pill('Debe ' + pesos(saldo(d)), 'mal') : pill('Pagada', 'bien')),
   h('small', {}, nombreDoc(d) + ' · ' + pesos(d.valor) + (d.fecha ? ' · ' + fecha(d.fecha) : '')),
@@ -337,6 +341,15 @@ const conEspera = async (b, er, fn) => { if (b.disabled) return; const t = b.tex
 const boton = (t, er, fn) => h('button', { className: 'main', on: e => conEspera(e.currentTarget, er, fn) }, t);
 const accion = (t, fn, seguro, cl) => h('button', { className: cl || '', on: e => { const b = e.currentTarget; if (seguro && !b.dataset.s) { b.dataset.s = 1; b.textContent = '¿Seguro?'; return; } conEspera(b, null, fn); } }, t);
 const borrarBoton = (t, er, fn) => h('button', { className: 'txt', style: 'width:100%;margin-top:8px', on: e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Toca otra vez para confirmar'; return; } conEspera(b, er, fn); } }, t);
+// Los estados con su color, y la opción de crear uno.
+const TONOS = [['Rojo', '#DC2626'], ['Rosado', '#DB2777'], ['Morado', '#9333EA'], ['Celeste', '#0EA5E9'], ['Verde azulado', '#0D9488'], ['Café', '#92400E'], ['Mostaza', '#A16207'], ['Negro', '#111827']];
+function eligeEstado(t, f) {
+  const caja = h('div'), er = error(), g = { n: '', color: TONOS[0][1] };
+  const pin = () => caja.replaceChildren(elige(t, f, 'estado', estados().map(([v, x]) => [v, [punto(colorDe(v)), x]])));
+  const nuevo = h('details', { className: 'nuevo' }, h('summary', {}, 'Crear otro estado'), campo('Nombre', g, 'n', { a: { placeholder: 'Ej: En pintura', maxLength: 30 } }), h('div', { className: 'tonos' }, elige('Color', g, 'color', TONOS.map(([x, c]) => [c, [punto(c), x]]))), er,
+    boton('Crear estado', er, async () => { const n = g.n.trim(); er.textContent = n ? '' : 'Escribe el nombre del estado.'; if (!n) return; await mandar('nuevoEstado', { n, color: g.color }); f.estado = n; g.n = ''; nuevo.querySelector('input').value = ''; nuevo.open = false; pin(); }));
+  nuevo.querySelector('.main')?.classList.add('claro'); pin(); return h('div', {}, caja, nuevo);
+}
 const misClientes = () => E.cli || unicos([...(E.pedidos || []), ...(E.docs || [])].map(x => x.cliente)).map(n => ({ n, ...(d => d ? { tel: d.telefono, nit: d.nit, ciudad: d.ciudad, dir: d.direccion } : {})((E.clientes || {})[n]) }));
 const elCliente = n => misClientes().find(c => norm(c.n) === norm(n));
 function campoCliente(f, al) { const s = h('small', {}), av = () => s.textContent = !f.cliente.trim() ? 'Toca para ver tus clientes o escribe uno nuevo.' : elCliente(f.cliente) ? 'Cliente guardado.' : 'Cliente nuevo. Queda guardado cuando guardes.';
@@ -349,9 +362,9 @@ const totalDe = i => i.t || i.c * i.v;
 function formPedido(o, cliente = '', pre) { const f = o ? { ...o, cant: String(o.cant), foto: '' } : { estado: 'No empezado', cliente, prod: '', med: '', cant: '1', resp: '', entrega: dia(7), telas: '', detalles: '', foto: '', ...pre }, op = nid(), er = error(), txt = h('span', {}, o?.conFoto ? 'Ya tiene foto de referencia. Toca para cambiarla.' : 'Agregar foto de ejemplo (si quieres)');
   const ref = h('label', { className: 'foto', style: 'height:84px;margin-top:20px;font-size:16px' }, txt, h('input', { type: 'file', accept: 'image/*', className: 'vh', onchange: async e => { const a = e.target.files[0]; if (!a) return; try { f.foto = await comprimir(a); txt.textContent = 'Foto lista. Toca para cambiarla.'; } catch (x) { er.textContent = 'No se pudo leer esa foto.'; } } }));
   const med = combo('Medida', f, 'med', () => medidasDe(f.prod), { a: { placeholder: 'Ej: 1.40' } }), unaMed = () => { const m = medidasDe(f.prod); if (!f.med && m.length === 1) med.poner(m[0]); };
-  unaMed(); abrirHoja(o ? 'Editar pedido' : 'Subir pedido', dijiste(pre), campoCliente(f), combo('Producto', f, 'prod', productos, { al: unaMed, a: { placeholder: 'Toca para elegir' } }),
+  unaMed(); abrirHoja(o ? 'Editar pedido' : 'Subir pedido', dijiste(pre), campoCliente(f), combo('Producto', f, 'prod', () => [...productos(), ...(E.pedidos || []).map(o => o.prod)], { al: unaMed, a: { placeholder: 'Toca para elegir' } }),
     h('div', { className: 'dos' }, med, campo('Cantidad', f, 'cant', { a: { inputMode: 'numeric' } })), elige('¿Quién lo hace?', f, 'resp', [...E.taller.map(n => [n, n]), ['', 'Sin asignar']]),
-    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), combo('Tela (si quieres)', f, 'telas', telas), campo('Detalles (si quieres)', f, 'detalles'), elige('Estado', f, 'estado', estados()), ref, er,
+    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), combo('Tela (si quieres)', f, 'telas', telas), campo('Detalles (si quieres)', f, 'detalles'), eligeEstado('Estado', f), ref, er,
     boton(o ? 'Guardar cambios' : 'Mandar a producir', er, async () => { const cant = num(f.cant); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !f.prod.trim() ? 'Falta el producto.' : !cant ? 'Falta la cantidad.' : ''; if (er.textContent) return;
       await mandar('pedido', { id: o?.id, op, cliente: f.cliente, prod: f.prod, med: f.med, cant, resp: f.resp, entrega: f.entrega, telas: f.telas, detalles: f.detalles, estado: f.estado, foto: f.foto }); if (o && f.foto) await quitar('fotos', 'ref' + o.id); $('hoja').close(); }),
     o ? borrarBoton('Borrar pedido', er, async () => { await mandar('borrarPedido', { id: o.id }); $('hoja').close(); }) : null); }
