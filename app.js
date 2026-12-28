@@ -175,7 +175,7 @@ async function pedirCodigo(n) {
   if ($('hoja').open && $('hoja').dataset.codigo) return;
   let crear = false; const g = { a: '', b: '' }, er = error(), adm = n === 'Harvey';
   if (adm) try { crear = !(await api('', 'perfiles')).adminListo; } catch (e) { return abrirHoja('Sin conexión', h('p', {}, e.message)); }
-  const entra = async () => { er.textContent = !g.a.trim() ? 'Escribe el código.' : crear && g.a.trim().length < 6 ? 'Usa 6 caracteres o más.' : crear && g.a !== g.b ? 'Las dos claves no son iguales.' : ''; if (er.textContent) return;
+  const entra = async () => { er.textContent = !g.a.trim() ? 'Escribe el código.' : crear && g.a.trim().length < 4 ? 'Usa 4 números o más.' : crear && g.a !== g.b ? 'Las dos claves no son iguales.' : ''; if (er.textContent) return;
     const r = await api('', 'entrar', { perfil: n, codigo: g.a.trim() });
     await poner('kv', 'llave-' + n, r.llave); const m = await perfiles(); if (!m.includes(n)) await poner('kv', 'perfiles', [...m, n]);
     $('hoja').close(); entrar(n); };
