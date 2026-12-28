@@ -595,12 +595,12 @@ const GUIA = {
   android: [['Toca aquí, arriba', '', pantalla(1, `${caja(24, 36, 188, 42, 21)}${letra('casanube', 118, 57, 'm s')}${tres(238, 57, 1)}${aro(238, 57)}`)], ['Toca "Instalar app"', 'También puede decir "Agregar a pantalla principal".', menu('Instalar app', D_BAJA)], ['Toca "Instalar"', '', fin('Instalar app', 'Instalar')]],
   pc: [['Toca aquí, arriba a la derecha', '', `<svg viewBox="0 0 280 132" aria-hidden="true">${caja(8, 4, 264, 140, 14)}${caja(24, 34, 206, 46, 23, 'n')}${letra('casanube', 44, 57, 's')}${trazo('M20 13v4H4V5h8M9 21h6M17 3v7M14 7.5l3 3 3-3', 204, 57)}${tres(252, 57, 1)}${aro(204, 57)}</svg>`], ['Toca "Instalar"', '', fin('Instalar app', 'Instalar')]] };
 let modo = 0;
-// La primera opción es la que corresponde a este navegador; "No veo ese botón" pasa a la siguiente.
+// La primera opción es la que corresponde a este navegador; el botón del final pasa a la siguiente.
 const formas = () => { const u = navigator.userAgent, v = +(u.match(/Version\/(\d+)/) || [])[1]; return !IOS ? [ANDROID ? 'android' : 'pc'] : /CriOS|EdgiOS|FxiOS/.test(u) ? ['chrome', 'rayas', 'barra', 'nuevo'] : v >= 26 ? ['rayas', 'nuevo', 'barra', 'chrome'] : ['barra', 'rayas', 'nuevo', 'chrome']; };
 function pintarGuia() {
-  const f = formas(), cambiar = f.length > 1 ? h('button', { type: 'button', className: 'otro', onclick: () => { modo++; pintarGuia(); } }, 'A mí no me sale así') : null;
-  $('i-pasos').replaceChildren(...GUIA[f[modo % f.length]].map(([t, x, s], i) => h('li', {}, h('b', {}, t), x ? h('small', {}, x) : null, h('div', { className: 'muestra', innerHTML: s }), i ? null : cambiar)),
-    h('li', {}, h('b', {}, 'Listo. Entra siempre por aquí'), h('small', {}, 'Queda junto a tus otras apps, como WhatsApp.'), h('div', { className: 'icono' }, h('img', { src: 'icono-192.png', alt: 'Ícono de Casa Nube' }), h('small', {}, 'Casa Nube'))));
+  const f = formas(), cambiar = f.length > 1 ? h('button', { type: 'button', className: 'otro', onclick: () => { modo++; pintarGuia(); $('instala').scrollTop = 0; } }, 'No me aparece así') : null;
+  $('i-pasos').replaceChildren(...GUIA[f[modo % f.length]].map(([t, x, s]) => h('li', {}, h('b', {}, t), x ? h('small', {}, x) : null, h('div', { className: 'muestra', innerHTML: s }))),
+    h('li', {}, h('b', {}, 'Listo. Entra siempre por aquí'), h('small', {}, 'Queda junto a tus otras apps, como WhatsApp.'), h('div', { className: 'icono' }, h('img', { src: 'icono-192.png', alt: 'Ícono de Casa Nube' }), h('small', {}, 'Casa Nube'))), cambiar ? h('li', { className: 'final' }, cambiar) : '');
 }
 const CEL = IOS || ANDROID, sePuede = () => !instalada() && (CEL || MARCO || VINO || !!instalar);
 function guiaInstalar() {
