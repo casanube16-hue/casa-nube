@@ -40,7 +40,7 @@ input[type=text],textarea{width:100%;min-height:50px;font-size:17px;padding:10px
 .vh{position:absolute;opacity:0;width:1px;height:1px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-width:72px;min-height:50px;font-weight:600;font-size:18px}
 [aria-pressed=true]{background:#176b87;color:#fff;border-color:#176b87}
-#ops{border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:270px;overflow:auto}#ops button{width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+.ops,#ops{border:1px solid var(--line);border-radius:10px;margin-top:6px;max-height:270px;overflow:auto}.ops button,#ops button{width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line)}
 .err{color:light-dark(#b3261e,#ff9b92);font-weight:600;min-height:24px;margin:14px 0 0}
 .demo{margin:34px 0 40px;padding-top:16px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 .demo label{display:flex;gap:12px;align-items:center;color:var(--ink);min-height:44px;margin:0}.demo input{width:24px;height:24px;accent-color:#176b87}
@@ -54,13 +54,13 @@ header button{border-radius:99px;font-weight:600;font-size:15px;padding:6px 16px
 .li2{padding:2px 16px}.li2 li{padding:14px 0;border-bottom:1px solid var(--line)}.li2 li:last-child{border:0}.txt{border:0;color:light-dark(#135a72,#a9dcec);font-weight:600;padding:8px 4px}
 .avance{height:7px;border-radius:9px;background:var(--line);margin:10px 0 2px;overflow:hidden}.avance i{display:block;height:100%;background:#309ec1}
 .acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.acc:empty{display:none}.acc button{font-weight:600;font-size:15px}
-.cifras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cifra{border:0;text-align:left;padding:14px 16px}.cifra span,.cifra strong{display:block}.cifra strong{font-size:23px;line-height:1.2;font-weight:800}
+.cifras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cifra{border:0;text-align:left;padding:14px 16px}.cifra span,.cifra strong{display:block}.cifra strong{font-size:clamp(17px,5vw,23px);line-height:1.2;font-weight:800}
 #s-admin main{margin-top:16px;padding-bottom:110px}#a-nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:6px max(8px,calc(50% - 280px)) calc(8px + env(safe-area-inset-bottom))}
 #a-nav button{border:0;font-size:13px;font-weight:600;color:var(--soft);padding:6px 0;display:grid;justify-items:center;gap:2px}#a-nav [aria-current=page]{color:light-dark(#135a72,#7cc7de)}
-#hoja{max-height:92vh;overflow:auto}#hoja p{min-height:0}#hoja label input{margin-top:6px;font-weight:400}#hoja .main{margin-top:14px}input[type=date]{width:100%;min-height:50px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+#hoja{max-height:92vh;overflow:auto}#hoja p{min-height:0}#hoja label input{margin-top:6px;font-weight:400}#hoja .main{margin-top:14px}select{font:inherit;color:inherit;width:100%;min-height:50px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--field)}.dos label{margin-bottom:0}input[type=date]{width:100%;min-height:50px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
 fieldset{border:1px solid var(--line);border-radius:12px;margin:16px 0 0;padding:0 12px 12px}.tres{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}.tres label{font-size:15px}.tres input{padding:10px!important}
 .tot{font-size:22px;font-weight:800;text-align:right;margin:12px 0}.chk{display:flex!important;gap:12px;align-items:center;margin:8px 0!important;min-height:44px}.chk input{width:24px;height:24px;margin:0!important;accent-color:#176b87}
-.piezas li{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center}.piezas img,.piezas .nofoto{width:56px;height:56px;border-radius:8px;object-fit:cover}
+#delista button{width:100%;text-align:left;margin-top:8px;min-height:56px}#delista b,#delista small{display:block}#delista [aria-pressed=true] small{color:#d9eef6}.dijo{min-height:0;padding:10px 12px;border-radius:10px;background:var(--field);font-size:15px}#hoja textarea{margin-top:4px}.ejem div{color:var(--soft)}.piezas li{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center}.piezas img,.piezas .nofoto{width:56px;height:56px;border-radius:8px;object-fit:cover}
 .hojadoc{border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:0 16px 16px}.hojadoc .cab{margin:0 -16px 14px;background:linear-gradient(135deg,#44b2d3,#309ec1);color:#062b37;font-weight:600;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}.hojadoc li{padding:10px 0;border-bottom:1px solid var(--line)}
 a.main{text-decoration:none}.wa{background:#157347!important}
 dialog{border:0;padding:24px 20px 20px;width:100%;max-width:560px;margin:auto auto 0;border-radius:22px 22px 0 0;background:var(--card);color:var(--ink);box-shadow:0 -8px 40px #0004}
@@ -89,6 +89,7 @@ h2{margin:22px 0 10px}
 <div class="net" id="net" role="status"></div>
 <div id="porhacer" hidden><h2>Por hacer</h2><ul class="card li2" id="tareas"></ul></div>
 <h2>Esta semana</h2><ul id="lista" class="card"></ul>
+<div id="compras"></div>
 </main></section>
 
 <section id="s-admin" hidden><header><div class="in row"><h1 id="a-tit" style="font-size:26px"></h1><button id="a-cambiar">Cambiar</button></div></header>
@@ -97,6 +98,7 @@ h2{margin:22px 0 10px}
 
 <section id="s-form" hidden><header><div class="in row"><h1>Nueva pieza</h1><button id="volver">Volver</button></div></header>
 <main><label class="foto" for="foto"><span id="fotov">Tocar para tomar la foto</span><input class="vh" type="file" id="foto" accept="image/*" capture="environment"></label>
+<div class="card" id="depedido" hidden><div class="lab" style="margin-top:0">¿Cuál de tus pedidos es?</div><div id="delista"></div></div>
 <div class="card"><label for="prod">Producto</label><input type="text" id="prod" autocomplete="off" placeholder="Ej: cabecero, nube"><div id="ops" hidden></div>
 <div class="lab">Medida</div><div class="chips" id="meds"></div><input type="text" id="med" placeholder="Escribe la medida" aria-label="Medida" hidden>
 <div id="manual" hidden><label for="valor">Valor (este producto no está en la lista)</label><input type="text" id="valor" inputmode="numeric" placeholder="Ej: 120000"></div>
@@ -121,5 +123,6 @@ h2{margin:22px 0 10px}
 <symbol id="i-cobro" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 12h.01M17.5 12h.01"/></symbol>
 <symbol id="i-perfil" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/></symbol>
 <symbol id="i-camp" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol><symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol><symbol id="i-compra" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10.6L20.5 7.5H6.4"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></symbol>
 <symbol id="i-espera" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol></svg>
-<script src="app.js?v=6"></script></body></html>
+<script src="app.js?v=8"></script></body></html>

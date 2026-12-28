@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i), pesos = n => '$' + Math.round(n).toLocaleString('es-CO');
 const h = (t, p, ...c) => { const e = document.createElement(t); for (const k in p || {}) k === 'on' ? e.onclick = p.on : k in e && k !== 'list' ? e[k] = p[k] : e.setAttribute(k, p[k]); e.append(...c.flat().filter(x => x != null && x !== false)); return e; };
 const icono = n => { const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), u = document.createElementNS(N, 'use'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-' + n); s.append(u); return s; };
-const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 const num = s => Number(String(s).replace(/\D/g, '')) || 0;
 const nid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -97,7 +97,7 @@ const mini = (p, clase) => { if (!p.conFoto) { const s = h('span', { className: 
 const referencia = o => { const i = h('img', { alt: 'Referencia de ' + o.prod, style: 'width:100%;border-radius:14px;min-height:120px' }); abrirHoja('Foto de referencia', i); verFoto(i, 'ref' + o.id, { pedido: o.id }); };
 
 const ver = s => { for (const x of ['quien', 'casa', 'form', 'admin']) $('s-' + x).hidden = x !== s; scrollTo(0, 0); };
-async function pintar() { if (!yo || !E) return; if (esTaller()) return pintarTaller(); if (!$('a-cuerpo').contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') return pintarPanel(); }
+async function pintar() { if (!yo || !E) return; if (esTaller()) return pintarTaller(); if (!$('a-cuerpo').contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) return pintarPanel(); }
 
 // ---------- Pantalla de los muchachos ----------
 async function pintarTaller() {
@@ -118,14 +118,15 @@ async function pintarTaller() {
   }));
   if (!mias.length) $('lista').append(h('li', { style: 'display:block' }, 'Aún no has registrado nada.'));
   const ts = (E.pedidos || []).map(o => ({ ...o, hecho: o.hecho + porEnviar.filter(p => p.pedido === o.id && !(E.piezas || []).some(x => x.id === p.id)).length })).filter(o => o.hecho < o.cant).sort(porEntrega);
-  $('porhacer').hidden = !ts.length;
+  $('compras').replaceChildren(...bloqueCompras());
+  pendientes = ts; $('porhacer').hidden = !ts.length;
   $('tareas').replaceChildren(...ts.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
     o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas && 'Tela: ' + o.telas, o.detalles].filter(Boolean).join(' · '))) : null, o.conFoto ? h('button', { className: 'txt', on: () => referencia(o) }, 'Ver referencia') : null),
-    h('button', { style: 'font-weight:600', on: () => { const c = E.catalogo.find(c => norm(c.n) === norm(o.prod)); f = { ...VACIO, prod: c ? c.n : o.prod, med: o.med, pedido: o.id }; ver('form'); llenar(); borrador(); } }, 'Registrar'))));
+    h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar'))));
 }
 const porEntrega = (a, b) => (a.entrega || '9') < (b.entrega || '9') ? -1 : 1;
 
-const VACIO = { foto: '', prod: '', med: '', valor: '', obs: '', pedido: '' }; let f = { ...VACIO };
+const VACIO = { foto: '', prod: '', med: '', valor: '', obs: '', pedido: '', otra: false }; let f = { ...VACIO };
 const borrador = () => poner('kv', 'borrador-' + yo, { ...f }).catch(() => {});
 const elegido = () => E.catalogo.find(c => norm(c.n) === norm(f.prod));
 const precio = () => { const c = elegido(), i = c ? c.m.findIndex(m => norm(m) === norm(f.med)) : -1; return i < 0 ? 0 : c.v[i]; };
@@ -133,18 +134,24 @@ function medidas() { const c = elegido(), libre = !c && !!f.prod.trim();
   $('meds').replaceChildren(...(c ? c.m : []).map(m => h('button', { 'aria-pressed': String(f.med === m), on: () => { f.med = m; medidas(); borrador(); } }, m)));
   if (!c && !libre) $('meds').append(h('small', {}, 'Primero elige el producto.'));
   $('med').hidden = $('manual').hidden = !libre; }
+// Lo que Harvey le asignó: al tocarlo se llena solo y, al guardar, el pedido queda hecho.
+let pendientes = [];
+function deQuePedido() { $('depedido').hidden = !pendientes.length;
+  $('delista').replaceChildren(...[...pendientes, null].map(o => h('button', { type: 'button', 'aria-pressed': String(o ? o.id === f.pedido : !!f.otra && !f.pedido), on: () => { tomarPedido(o); } },
+    o ? h('span', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('small', {}, [o.cant > 1 ? o.hecho + ' de ' + o.cant + ' hechas' : '', o.telas && 'Tela: ' + o.telas, 'Entrega ' + fecha(o.entrega)].filter(Boolean).join(' · '))) : h('span', {}, 'Otra pieza que no está aquí')))); }
+function tomarPedido(o) { if (o) { const c = E.catalogo.find(c => norm(c.n) === norm(o.prod)); f = { ...f, prod: c ? c.n : o.prod, med: c ? c.m.find(m => norm(m) === norm(o.med)) || '' : o.med, valor: '', pedido: o.id, otra: false }; } else f = { ...f, ...f.pedido ? { prod: '', med: '', valor: '' } : {}, pedido: '', otra: true }; llenar(); borrador(); }
 function fotoVer() { $('fotov').replaceChildren(...f.foto ? [h('img', { src: f.foto, alt: 'Foto de la pieza' })] : [icono('cam'), 'Tomar la foto de la pieza']); }
-function llenar() { $('prod').value = f.prod; $('med').value = f.med; $('valor').value = f.valor; $('obs').value = f.obs; $('foto').value = ''; $('err').textContent = ''; $('ops').hidden = true; fotoVer(); medidas(); }
+function llenar() { $('prod').value = f.prod; $('med').value = f.med; $('valor').value = f.valor; $('obs').value = f.obs; $('foto').value = ''; $('err').textContent = ''; $('ops').hidden = true; if (f.pedido && !pendientes.some(o => o.id === f.pedido)) f.pedido = ''; fotoVer(); medidas(); deQuePedido(); }
 function opciones() { const q = norm($('prod').value), l = E.catalogo.filter(c => norm(c.n).includes(q));
   $('ops').replaceChildren(...l.map(c => h('button', { on: () => { f.prod = c.n; f.med = ''; f.pedido = ''; llenar(); borrador(); } }, c.n))); $('ops').hidden = !l.length || !!elegido(); }
-$('prod').onfocus = opciones; $('prod').oninput = () => { f.prod = $('prod').value; f.med = ''; f.pedido = ''; $('med').value = ''; opciones(); medidas(); borrador(); };
+$('prod').onfocus = opciones; $('prod').oninput = () => { f.prod = $('prod').value; f.med = ''; f.pedido = ''; $('med').value = ''; opciones(); medidas(); deQuePedido(); borrador(); };
 for (const k of ['med', 'valor', 'obs']) $(k).oninput = () => { f[k] = $(k).value; borrador(); };
 const comprimir = a => new Promise((ok, no) => { const u = URL.createObjectURL(a), i = new Image();
   i.onload = () => { const k = Math.min(1, 1280 / Math.max(i.width, i.height)), c = h('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .72)); }; i.onerror = () => { URL.revokeObjectURL(u); no(); }; i.src = u; });
 $('foto').onchange = async () => { const a = $('foto').files[0]; if (!a) return; try { f.foto = await comprimir(a); $('err').textContent = ''; fotoVer(); borrador(); } catch (e) { $('err').textContent = 'No se pudo leer esa foto. Intenta con otra.'; } };
 $('guardar').onclick = async () => {
   const valor = precio() || num(f.valor), c = elegido();
-  const e = !f.foto ? 'Falta la foto.' : !f.prod.trim() ? 'Falta el producto.' : !f.med.trim() ? 'Falta la medida.' : c && !precio() ? 'Elige una medida de la lista.' : !valor ? 'Falta el valor.' : '';
+  const e = !f.foto ? 'Falta la foto.' : pendientes.length && !f.pedido && !f.otra ? 'Toca arriba cuál de tus pedidos es, u "Otra pieza".' : !f.prod.trim() ? 'Falta el producto.' : !f.med.trim() ? 'Falta la medida.' : c && !precio() ? 'Elige una medida de la lista.' : !valor ? 'Falta el valor.' : '';
   $('err').textContent = e; if (e) return; $('guardar').disabled = true;
   try { const id = nid(); await poner('fotos', id, f.foto); await encolar('pieza', { id, prod: f.prod.trim(), med: f.med.trim(), pedido: f.pedido, valor, obs: f.obs.trim(), ts: Date.now() });
     f = { ...VACIO }; await borrador(); ver('casa'); await pintar(); sincronizar();
@@ -195,11 +202,18 @@ async function entrar(n) {
 const PASOS = [
   { id: 'registrar', r: ['taller'], ic: 'cam', t: 'Registra con una foto', x: 'Toca "Registrar pieza", toma la foto, elige el producto y la medida, y guarda.' },
   { id: 'sin-internet', r: ['taller'], ic: 'espera', t: 'Si se va el internet, sigue', x: 'La pieza queda guardada en tu celular con su foto. Se envía cuando vuelva el internet y tengas la app abierta.' },
+  { id: 'elegir-pedido', r: ['taller'], ic: 'ok', t: 'Di cuál pedido estás subiendo', x: 'Al registrar la pieza, toca el pedido que te asignaron. Se llena solo y queda marcado como hecho.' },
+  { id: 'falta', r: ['taller'], ic: 'compra', t: 'Avisa si falta algo', x: 'Toca "Avisar que falta algo", marca madera, tela o lo que sea y di si queda poco o se acabó. A Harvey le llega el aviso.' },
   { id: 'por-hacer', r: ['taller'], ic: 'lista', t: 'Mira lo que tienes por hacer', x: 'Los pedidos que te asignan salen en tu pantalla. Registra cada pieza con su propia foto y el pedido avanza solo.' },
   { id: 'adm-panel', r: ['admin'], ic: 'casa', t: 'Todo en un solo panel', x: 'Ves quién te debe, cuánto debes pagar, tus gastos y qué falta por producir.' },
+  { id: 'resumen-dia', r: ['admin'], ic: 'casa', t: 'Resumen de cada día', x: 'Arriba ves cuánto gastaste, cuánto te pagaron y qué hicieron los muchachos hoy o ayer.' },
+  { id: 'compras', r: ['admin'], ic: 'compra', t: 'Tu lista de compras', x: 'En Resumen, "Por comprar" junta lo que agregas tú y lo que piden los muchachos. Cuando lo compres, toca "Ya lo compré" y anota cuánto costó.' },
+  { id: 'hablar', r: ['admin'], ic: 'mic', t: 'Dilo y se llena solo', x: 'Toca "Hablar" y di, por ejemplo: un combo 3D de 1.40 para Carlos, que lo haga Juan. Revisas y guardas.' },
   { id: 'adm-pedido', r: ['admin', 'pedidos'], ic: 'lista', t: 'Sube lo que hay que producir', x: 'Lo que asignas le sale al muchacho en su celular. El avance se actualiza cuando registra la pieza.' },
   { id: 'adm-venta', r: ['admin', 'facturas'], ic: 'fac', t: 'Cotiza, factura y envía', x: 'Convierte una cotización en factura con un toque y envía el PDF por WhatsApp.' },
   { id: 'cobros', r: ['cobros'], ic: 'cobro', t: 'Mira quién debe', x: 'Cuando un cliente pague, toca "Registrar pago" y la deuda baja para todos.' },
+  { id: 'clientes', r: ['admin', 'facturas', 'pedidos', 'cobros'], ic: 'perfil', t: 'Tus clientes ya salen solos', x: 'Toca el campo Cliente y elige. Si es nuevo, queda guardado. Da igual si lo escribes con mayúsculas o tildes: es el mismo.' },
+  { id: 'precios', r: ['admin', 'facturas'], ic: 'fac', t: 'La factura se llena casi sola', x: 'Elige el cliente y salen su NIT, teléfono, ciudad y dirección. Tú pones el precio. El número y el total salen solos, y el PDF queda en Drive.' },
   { id: 'perfiles', r: ['taller', 'admin', 'pedidos', 'facturas', 'cobros'], ic: 'perfil', t: 'El celular te recuerda', x: 'Ya no tienes que escribir el código cada vez. Si usas varios perfiles, toca "Cambiar".' }];
 let pasos = [], paso = 0;
 function pintarPaso() { const p = pasos[paso]; $('t-ic').replaceChildren(icono(p.ic)); $('t-tit').textContent = p.t; $('t-txt').textContent = p.x;
@@ -212,8 +226,10 @@ $('tuto').onclose = () => { if (yo) poner('kv', 'tutorial-' + yo, PASOS.map(p =>
 let tab = 'resumen', semana = 0, busca = '';
 const TABS = [['resumen', 'casa', 'Resumen', ['admin']], ['produccion', 'lista', 'Producción', ['admin', 'pedidos']], ['ventas', 'fac', 'Ventas', ['admin', 'facturas', 'cobros']], ['pagos', 'cobro', 'Pagos y gastos', ['admin']]];
 const LISTOS = ['En stock (terminado)', 'Entregado'], ESTADOS = ['No empezado', 'En Proceso', 'Urgente', ...LISTOS];
+const estados = () => (E.estados || ESTADOS).map(e => [e, e === LISTOS[0] ? 'Terminado' : e]);
+let quien = '', enEstado = '', ayer = false;
 const pill = (t, c) => h('span', { className: 'pill ' + c }, t);
-const irA = t => { tab = t; busca = ''; pintarPanel(); scrollTo(0, 0); };
+const irA = t => { tab = t; busca = quien = enEstado = ''; pintarPanel(); scrollTo(0, 0); };
 const saldo = d => d.tipo === 'fac' ? Math.max(0, d.valor - d.abono) : 0;
 const listo = o => LISTOS.includes(o.estado) || o.hecho >= o.cant;
 const puede = (...r) => r.includes(E.rol);
@@ -224,11 +240,14 @@ const cuentas = s => { const p = E.piezas.filter(x => iso(domingo(x.ts)) === s),
 const filaPedido = o => { const l = listo(o), tarde = !l && o.entrega && o.entrega < dia(0);
   return h('li', {}, h('div', { className: 'row' }, h('b', {}, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), l ? pill(o.estado === 'Entregado' ? 'Entregado' : 'Terminado', 'bien') : tarde ? pill('Atrasado', 'mal') : o.estado === 'Urgente' ? pill('Urgente', 'mal') : pill(o.hecho || o.estado === 'En Proceso' ? 'En proceso' : 'Por hacer', 'esp')),
     h('small', {}, o.cliente + ' · ' + (o.resp || 'Sin asignar') + (l ? '' : ' · Entrega ' + fecha(o.entrega))), o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas, o.detalles].filter(Boolean).join(' · '))) : null,
-    h('div', { className: 'avance' }, h('i', { style: 'width:' + Math.min(100, (l ? 1 : o.hecho / o.cant) * 100) + '%' })), h('div', { className: 'row' }, h('small', {}, o.hecho + ' de ' + o.cant + ' registradas'), h('button', { className: 'txt', on: () => formPedido(o) }, 'Editar'))); };
-const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : 'Factura') + (d.num ? ' ' + d.num : '');
+    h('div', { className: 'avance' }, h('i', { style: 'width:' + Math.min(100, (l ? 1 : o.hecho / o.cant) * 100) + '%' })), h('div', { className: 'row' }, h('small', {}, o.hecho + ' de ' + o.cant + ' registradas'), h('button', { className: 'txt', on: () => cambiarEstado(o) }, 'Estado')),
+    h('div', { className: 'acc' }, h('button', { on: () => formPedido(o) }, 'Editar'), puede('admin') ? h('button', { on: () => formDoc({ tipo: 'fac', cliente: o.cliente, producir: false, dePedido: true, items: [{ prod: o.prod, med: o.med, c: String(o.cant), v: '', t: '' }] }) }, 'Facturar') : null)); };
+function cambiarEstado(o) { const f = { estado: o.estado }, er = error();
+  abrirHoja('Estado del pedido', h('p', {}, o.cant + ' × ' + o.prod + ' ' + o.med + ' de ' + o.cliente), elige('', f, 'estado', estados()), er, boton('Guardar estado', er, async () => { await mandar('pedido', { ...o, estado: f.estado }); $('hoja').close(); })); }
+const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : d.manual ? 'Cuenta' : 'Factura') + (d.num ? ' ' + d.num : '');
 const filaDoc = d => h('li', {}, h('div', { className: 'row' }, h('b', {}, d.cliente), d.tipo === 'cot' ? pill('Cotización', 'esp') : saldo(d) ? pill('Debe ' + pesos(saldo(d)), 'mal') : pill('Pagada', 'bien')),
   h('small', {}, nombreDoc(d) + ' · ' + pesos(d.valor) + (d.fecha ? ' · ' + fecha(d.fecha) : '')),
-  h('div', { className: 'acc' }, h('button', { on: () => verDoc(d) }, d.items.length ? 'Ver y enviar' : 'Ver'), d.tipo === 'cot' && puede('admin', 'facturas') ? h('button', { on: () => convertir(d) }, 'Convertir en factura') : saldo(d) && puede('admin', 'cobros') ? h('button', { on: () => abonar(d) }, 'Registrar pago') : null));
+  h('div', { className: 'acc' }, h('button', { on: () => verDoc(d) }, d.pdf ? 'Ver y descargar' : 'Ver'), d.tipo === 'cot' && puede('admin', 'facturas') ? h('button', { on: () => convertir(d) }, 'Convertir en factura') : saldo(d) && puede('admin', 'cobros') ? h('button', { on: () => abonar(d) }, 'Registrar pago') : null));
 const piezas = n => n + (n === 1 ? ' pieza' : ' piezas');
 const lista = (l, fila, vacio) => h('ul', { className: 'card li2' }, l.length ? l.map(fila) : h('li', {}, vacio));
 
@@ -240,25 +259,33 @@ function pintarPanel() {
   const pend = ps.filter(o => !listo(o)).sort(porEntrega), tarde = pend.filter(o => o.entrega && o.entrega < dia(0)), deben = ds.filter(saldo).sort((a, b) => saldo(b) - saldo(a)), deuda = deben.reduce((a, d) => a + saldo(d), 0);
   if (tab === 'resumen') {
     const sm = cuentas(semanaDe(0)), cifra = (t, v, s, k) => h('button', { className: 'card cifra', on: () => irA(k) }, h('span', {}, t), h('strong', {}, String(v)), h('small', {}, s));
-    c.replaceChildren(h('div', { className: 'cifras' },
+    const d = (E.dias || [])[ayer ? 1 : 0], hizo = d ? d.taller.reduce((a, t) => a + t.piezas, 0) : 0, linea = (t, v) => h('li', { className: 'row' }, h('span', {}, t), h('b', {}, v));
+    const vd = { v: ayer }, hoy = d ? [h('h2', { style: 'margin-top:0' }, 'Resumen del día'), elige('', vd, 'v', [[false, 'Hoy'], [true, 'Ayer']], () => { ayer = vd.v; pintarPanel(); }), h('ul', { className: 'card li2', style: 'margin:12px 0 24px' }, linea('Gastaste', pesos(d.gasto)), linea('Te pagaron', pesos(d.entro)), linea('Les pagaste a los muchachos', pesos(d.pagado)),
+      h('li', {}, h('div', { className: 'row' }, h('span', {}, 'Los muchachos hicieron'), h('b', {}, piezas(hizo))), ...d.taller.map(t => h('div', { className: 'row' }, h('small', {}, t.n), h('small', {}, piezas(t.piezas) + ' · ' + pesos(t.valor))))))] : [];
+    c.replaceChildren(h('button', { className: 'main', style: 'margin-bottom:22px', on: hablar }, icono('mic'), 'Hablar'), ...hoy, h('div', { className: 'cifras' },
       cifra('Te deben', pesos(deuda), deben.length + (deben.length === 1 ? ' factura' : ' facturas'), 'ventas'), cifra('Debes pagar', pesos(sm.reduce((a, x) => a + x.debe, 0)), 'esta semana', 'pagos'),
       cifra('Por producir', piezas(pend.reduce((a, o) => a + Math.max(0, o.cant - o.hecho), 0)), pend.length + (pend.length === 1 ? ' pedido' : ' pedidos'), 'produccion'), cifra('Atrasados', tarde.length, tarde.length ? 'revísalos hoy' : 'todo a tiempo', 'produccion')),
-      h('h2', {}, 'Lo que sigue'), lista(pend.slice(0, 3), filaPedido, 'No hay nada pendiente por producir.'),
+      ...bloqueCompras(), h('h2', {}, 'Lo que sigue'), lista(pend.slice(0, 3), filaPedido, 'No hay nada pendiente por producir.'),
       h('h2', {}, 'Quién debe más'), lista(deben.slice(0, 5), filaDoc, 'Nadie te debe.'), h('button', { className: 'txt', style: 'margin-top:14px', on: historial }, 'Ver historial de cambios'));
   }
-  if (tab === 'produccion') { const l = ps.filter(listo).reverse();
-    c.replaceChildren(h('button', { className: 'main', on: () => formPedido() }, 'Subir pedido'), h('h2', {}, 'Por producir'), lista(pend, filaPedido, 'No hay pedidos pendientes.'), ...l.length ? [h('h2', {}, 'Terminados'), lista(l.slice(0, 40), filaPedido)] : []); }
+  if (tab === 'produccion') { const res = h('div'), g = { quien, enEstado };
+    const pin = () => { const q = norm(busca), v = ps.filter(o => (!q || norm([o.cliente, o.prod, o.med, o.telas, o.detalles, o.resp].join(' ')).includes(q)) && (!quien || (quien === '-' ? !o.resp : o.resp === quien)) && (!enEstado || o.estado === enEstado)), filtra = q || quien || enEstado, a = v.filter(o => !listo(o)).sort(porEntrega), l = v.filter(listo).reverse();
+      res.replaceChildren(h('h2', {}, 'Por producir (' + a.length + ')'), lista(a, filaPedido, filtra ? 'Nada con esa búsqueda.' : 'No hay pedidos pendientes.'), ...l.length ? [h('h2', {}, 'Terminados (' + l.length + ')'), lista(l.slice(0, filtra ? 200 : 40), filaPedido)] : []); };
+    pin();
+    const lista2 = (t, k, ops) => h('select', { 'aria-label': t, onchange: e => { if (k === 'quien') quien = e.target.value; else enEstado = e.target.value; pin(); } }, h('option', { value: '' }, t), ops.map(([v, x]) => h('option', { value: v, selected: g[k] === v }, x)));
+    c.replaceChildren(h('button', { className: 'main', on: () => formPedido() }, 'Subir pedido'), botonClientes(), h('input', { type: 'text', placeholder: 'Buscar cliente, producto o tela', 'aria-label': 'Buscar', value: busca, style: 'margin-top:16px', oninput: e => { busca = e.target.value; pin(); } }),
+      h('div', { className: 'dos', style: 'margin-top:10px' }, lista2('Todos', 'quien', [...E.taller.map(n => [n, n]), ['-', 'Sin asignar']]), lista2('Cualquier estado', 'enEstado', estados())), res); }
   if (tab === 'ventas') { const res = h('div'), pin = () => { const q = norm(busca), v = ds.filter(d => !q || norm(d.cliente + ' ' + d.num).includes(q)), g = (t, l) => l.length ? [h('h2', {}, t), lista(l.slice(0, 80), filaDoc)] : [];
       const a = g('Sin pagar', v.filter(saldo).sort((a, b) => saldo(b) - saldo(a))), b = g('Cotizaciones', v.filter(d => d.tipo === 'cot')), p = g('Pagadas', v.filter(d => d.tipo === 'fac' && !saldo(d))); res.replaceChildren(...a, ...b, ...p, ...a.length + b.length + p.length ? [] : [h('p', {}, q ? 'No hay nada con ese nombre.' : 'Todavía no hay ventas.')]); };
     pin();
-    c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], h('div', { className: 'card row', style: 'padding:14px 16px;margin-top:' + (puede('cobros') ? 0 : 16) + 'px' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))),
+    c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], ...puede('admin', 'cobros') ? [h('button', { className: 'main' + (puede('admin') ? ' claro' : ''), style: puede('admin') ? 'margin-top:12px' : '', on: () => formCuenta() }, 'Anotar una deuda')] : [], botonClientes(), h('div', { className: 'card row', style: 'padding:14px 16px;margin-top:16px' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))),
       h('input', { type: 'text', placeholder: 'Buscar por cliente o número', 'aria-label': 'Buscar', value: busca, style: 'margin-top:14px', oninput: e => { busca = e.target.value; pin(); } }), res); }
   if (tab === 'pagos') { const mes = dia(0).slice(0, 7), gs = (E.gastos || []).filter(g => g.fecha.slice(0, 7) === mes), s = semanaDe(semana), sm = cuentas(s), o = { s: semana };
     c.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Pago a los muchachos'), elige('', o, 's', [[0, 'Esta semana'], [1, 'Semana pasada'], [2, 'Hace 2 semanas']], () => { semana = o.s; pintarPanel(); }), h('div', { style: 'height:12px' }),
       lista(sm, x => h('li', {}, h('div', { className: 'row' }, h('b', {}, x.n), x.debe ? pill('Debes ' + pesos(x.debe), 'mal') : x.gana ? pill('Pagado', 'bien') : pill('Sin piezas', 'esp')),
         h('small', {}, x.piezas.length + (x.piezas.length === 1 ? ' pieza' : ' piezas') + ' · Ganó ' + pesos(x.gana) + (x.pagado ? ' · Pagado ' + pesos(x.pagado) : '')),
         h('div', { className: 'acc' }, h('button', { on: () => verPiezas(x.n, s) }, 'Ver piezas'), x.debe ? accion('Marcar como pagado', () => mandar('pagar', { quien: x.n, semana: s })) : null, x.pagado ? accion('Deshacer pago', () => mandar('deshacerPago', { quien: x.n, semana: s }), true) : null))),
-      h('div', { className: 'row', style: 'margin-top:22px' }, h('h2', { style: 'margin:0' }, 'Gastos del mes'), h('b', {}, pesos(gs.reduce((a, g) => a + g.v, 0)))), h('button', { className: 'main', style: 'margin:12px 0', on: formGasto }, 'Anotar gasto'),
+      h('div', { className: 'row', style: 'margin-top:22px' }, h('h2', { style: 'margin:0' }, 'Gastos del mes'), h('b', {}, pesos(gs.reduce((a, g) => a + g.v, 0)))), h('button', { className: 'main', style: 'margin:12px 0', on: () => formGasto() }, 'Anotar gasto'),
       lista(gs, g => h('li', { className: 'row' }, h('div', {}, h('b', {}, g.que), h('br'), h('small', {}, g.tipo + ' · ' + fecha(g.fecha) + ' · ' + pesos(g.v))), accion('Borrar', () => mandar('borrarGasto', { id: g.id }), true, 'txt')), 'No has anotado gastos este mes.')); }
 }
 const historial = () => abrirHoja('Historial de cambios', h('ul', { className: 'li2', style: 'padding:0' }, E.historial.length ? E.historial.map(x => h('li', {}, h('b', {}, x.quien), h('div', { style: 'overflow-wrap:anywhere' }, x.t), h('small', {}, hora(x.ts)))) : h('li', {}, 'Todavía no hay cambios.')));
@@ -267,12 +294,25 @@ function verPiezas(n, s) { const l = E.piezas.filter(p => p.quien === n && iso(d
 function formPieza(p, s) { const g = { med: p.med, valor: String(p.valor) }, er = error(); abrirHoja('Corregir pieza', h('p', {}, p.prod + ', registrada por ' + p.quien + '.'), campo('Medida', g, 'med'), campo('Valor', g, 'valor', { a: { inputMode: 'numeric' } }), er,
   boton('Guardar corrección', er, async () => { const v = num(g.valor); er.textContent = !g.med.trim() ? 'Falta la medida.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('corregirPieza', { id: p.id, med: g.med.trim(), valor: v }); verPiezas(p.quien, s); }),
   borrarBoton('Borrar pieza', er, async () => { await mandar('borrarPieza', { id: p.id }); verPiezas(p.quien, s); })); }
-function formGasto() { const id = nid(), g = { que: '', v: '', tipo: 'Material' }, er = error(); abrirHoja('Nuevo gasto', elige('Tipo', g, 'tipo', ['Material', 'Transporte', 'Servicios', 'Otro'].map(t => [t, t])), campo('¿En qué?', g, 'que', { a: { placeholder: 'Ej: tela, espuma, madera' } }), campo('Valor', g, 'v', { a: { inputMode: 'numeric' } }), er,
+function formGasto(pre) { const id = nid(), g = { que: '', v: '', tipo: 'Material', ...pre }, er = error(); abrirHoja('Nuevo gasto', dijiste(pre), elige('Tipo', g, 'tipo', ['Material', 'Transporte', 'Servicios', 'Otro'].map(t => [t, t])), combo('¿En qué?', g, 'que', () => (E.gastos || []).map(x => x.que), { a: { placeholder: 'Ej: tela, espuma, madera' } }), campo('Valor', g, 'v', { a: { inputMode: 'numeric' } }), er,
   boton('Guardar gasto', er, async () => { const v = num(g.v); er.textContent = !g.que.trim() ? 'Escribe en qué se gastó.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('gasto', { id, que: g.que.trim(), tipo: g.tipo, v }); $('hoja').close(); })); }
 
 // ---------- Hojas y campos ----------
 const abrirHoja = (t, ...c) => { delete $('hoja').dataset.codigo; $('hoja').replaceChildren(h('div', { className: 'row', style: 'margin-bottom:6px' }, h('h2', {}, t), h('button', { className: 'txt', on: () => $('hoja').close() }, 'Cerrar')), ...c.flat().filter(Boolean)); if (!$('hoja').open) $('hoja').showModal(); $('hoja').scrollTop = 0; };
 const campo = (t, o, k, p = {}) => h('label', {}, t, h('input', { type: 'text', value: o[k] ?? '', oninput: e => { o[k] = e.target.value; p.al?.(); }, ...p.a }));
+// Campo que muestra lo ya guardado para tocar y elegir. También deja escribir algo nuevo.
+const unicos = l => { const v = new Set(); return l.filter(x => { const k = norm(x || ''); return k && !v.has(k) && v.add(k); }); };
+function combo(t, o, k, ops, p = {}) {
+  const l = h('div', { className: 'ops', hidden: true }), i = h('input', { type: 'text', value: o[k] ?? '', autocomplete: 'off', ...p.a }), todas = () => unicos(ops());
+  const pin = todo => { const q = todo ? '' : norm(i.value), v = todas().filter(x => norm(x).includes(q)).slice(0, 80);
+    l.replaceChildren(...v.map(x => h('button', { type: 'button', on: () => { i.value = o[k] = x; l.hidden = true; p.al?.(true); } }, x))); l.hidden = !v.length || (!todo && v.length === 1 && norm(v[0]) === q); };
+  i.onfocus = () => { pin(!i.value || todas().some(x => norm(x) === norm(i.value))); setTimeout(() => l.isConnected && !l.hidden && l.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 350); };
+  i.oninput = () => { o[k] = i.value; pin(); p.al?.(); };
+  l.onmousedown = e => e.preventDefault();
+  // Si lo escribió con otras mayúsculas o tildes, queda el nombre que ya existe.
+  i.onblur = () => { const x = todas().find(x => norm(x) === norm(i.value)); if (x && x !== i.value) { i.value = o[k] = x; p.al?.(); } setTimeout(() => l.hidden = true, 200); };
+  const c = h('div', {}, h('label', {}, t, i), l); c.poner = v => i.value = o[k] = v; return c;
+}
 const elige = (t, o, k, l, al) => { const d = h('div', { className: 'chips' }), pin = () => d.replaceChildren(...l.map(([v, x]) => h('button', { type: 'button', 'aria-pressed': String(o[k] === v), on: () => { o[k] = v; pin(); al?.(); } }, x))); pin(); return h('div', {}, t ? h('div', { className: 'lab' }, t) : null, d); };
 const error = () => h('p', { className: 'err', role: 'alert' });
 // Mientras guarda, el botón queda quieto para que un doble toque no envíe dos veces.
@@ -280,37 +320,152 @@ const conEspera = async (b, er, fn) => { if (b.disabled) return; const t = b.tex
 const boton = (t, er, fn) => h('button', { className: 'main', on: e => conEspera(e.currentTarget, er, fn) }, t);
 const accion = (t, fn, seguro, cl) => h('button', { className: cl || '', on: e => { const b = e.currentTarget; if (seguro && !b.dataset.s) { b.dataset.s = 1; b.textContent = '¿Seguro?'; return; } conEspera(b, null, fn); } }, t);
 const borrarBoton = (t, er, fn) => h('button', { className: 'txt', style: 'width:100%;margin-top:8px', on: e => { const b = e.currentTarget; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Toca otra vez para confirmar'; return; } conEspera(b, er, fn); } }, t);
-const sugerir = (id, l) => h('datalist', { id }, [...new Set(l)].map(v => h('option', { value: v })));
-const clientes = () => [...Object.keys(E.clientes || {}), ...(E.pedidos || []).map(o => o.cliente), ...(E.docs || []).map(d => d.cliente)].filter(Boolean);
+const misClientes = () => E.cli || unicos([...(E.pedidos || []), ...(E.docs || [])].map(x => x.cliente)).map(n => ({ n, ...(d => d ? { tel: d.telefono, nit: d.nit, ciudad: d.ciudad, dir: d.direccion } : {})((E.clientes || {})[n]) }));
+const elCliente = n => misClientes().find(c => norm(c.n) === norm(n));
+function campoCliente(f, al) { const s = h('small', {}), av = () => s.textContent = !f.cliente.trim() ? 'Toca para ver tus clientes o escribe uno nuevo.' : elCliente(f.cliente) ? 'Cliente guardado.' : 'Cliente nuevo. Queda guardado cuando guardes.';
+  const c = combo('Cliente', f, 'cliente', () => misClientes().map(c => c.n), { al: () => { av(); al?.(); } }); av(); c.append(s); return c; }
+const productos = () => E.catalogo.map(c => c.n);
+const medidasDe = p => { const c = E.catalogo.find(c => norm(c.n) === norm(p)); return c ? c.m : unicos(E.catalogo.flatMap(c => c.m)); };
+const telas = () => unicos([...(E.pedidos || [])].reverse().map(o => o.telas));
+const totalDe = i => i.t || i.c * i.v;
 
-function formPedido(o) { const f = o ? { ...o, cant: String(o.cant), foto: '' } : { cliente: '', prod: '', med: '', cant: '1', resp: '', entrega: dia(7), telas: '', detalles: '', foto: '' }, op = nid(), er = error(), txt = h('span', {}, o?.conFoto ? 'Ya tiene foto de referencia. Toca para cambiarla.' : 'Agregar foto de referencia (opcional)');
+function formPedido(o, cliente = '', pre) { const f = o ? { ...o, cant: String(o.cant), foto: '' } : { estado: 'No empezado', cliente, prod: '', med: '', cant: '1', resp: '', entrega: dia(7), telas: '', detalles: '', foto: '', ...pre }, op = nid(), er = error(), txt = h('span', {}, o?.conFoto ? 'Ya tiene foto de referencia. Toca para cambiarla.' : 'Agregar foto de referencia (opcional)');
   const ref = h('label', { className: 'foto', style: 'height:84px;margin-top:20px;font-size:16px' }, txt, h('input', { type: 'file', accept: 'image/*', className: 'vh', onchange: async e => { const a = e.target.files[0]; if (!a) return; try { f.foto = await comprimir(a); txt.textContent = 'Foto lista. Toca para cambiarla.'; } catch (x) { er.textContent = 'No se pudo leer esa foto.'; } } }));
-  abrirHoja(o ? 'Editar pedido' : 'Subir pedido', sugerir('l-cli', clientes()), sugerir('l-prod', E.catalogo.map(c => c.n)), campo('Cliente', f, 'cliente', { a: { list: 'l-cli' } }), campo('Producto', f, 'prod', { a: { list: 'l-prod' } }),
-    h('div', { className: 'dos' }, campo('Medida', f, 'med', { a: { placeholder: 'Ej: 1.40' } }), campo('Cantidad', f, 'cant', { a: { inputMode: 'numeric' } })), elige('¿Quién lo hace?', f, 'resp', [...E.taller.map(n => [n, n]), ['', 'Sin asignar']]),
-    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), campo('Tela (opcional)', f, 'telas'), campo('Detalles (opcional)', f, 'detalles'), o ? elige('Estado', f, 'estado', ESTADOS.map(e => [e, e === LISTOS[0] ? 'Terminado' : e])) : null, ref, er,
+  const med = combo('Medida', f, 'med', () => medidasDe(f.prod), { a: { placeholder: 'Ej: 1.40' } }), unaMed = () => { const m = medidasDe(f.prod); if (!f.med && m.length === 1) med.poner(m[0]); };
+  unaMed(); abrirHoja(o ? 'Editar pedido' : 'Subir pedido', dijiste(pre), campoCliente(f), combo('Producto', f, 'prod', productos, { al: unaMed, a: { placeholder: 'Toca para elegir' } }),
+    h('div', { className: 'dos' }, med, campo('Cantidad', f, 'cant', { a: { inputMode: 'numeric' } })), elige('¿Quién lo hace?', f, 'resp', [...E.taller.map(n => [n, n]), ['', 'Sin asignar']]),
+    h('label', {}, 'Fecha de entrega', h('input', { type: 'date', value: f.entrega || '', oninput: e => f.entrega = e.target.value })), combo('Tela (opcional)', f, 'telas', telas), campo('Detalles (opcional)', f, 'detalles'), elige('Estado', f, 'estado', estados()), ref, er,
     boton(o ? 'Guardar cambios' : 'Mandar a producir', er, async () => { const cant = num(f.cant); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !f.prod.trim() ? 'Falta el producto.' : !cant ? 'Falta la cantidad.' : ''; if (er.textContent) return;
       await mandar('pedido', { id: o?.id, op, cliente: f.cliente, prod: f.prod, med: f.med, cant, resp: f.resp, entrega: f.entrega, telas: f.telas, detalles: f.detalles, estado: f.estado, foto: f.foto }); if (o && f.foto) await quitar('fotos', 'ref' + o.id); $('hoja').close(); }),
     o ? borrarBoton('Borrar pedido', er, async () => { await mandar('borrarPedido', { id: o.id }); $('hoja').close(); }) : null); }
 
 const chk = (t, o, k) => h('label', { className: 'chk' }, h('input', { type: 'checkbox', checked: o[k], onchange: e => o[k] = e.target.checked }), t);
 const nuevoDoc = id => { const d = (E.docs || []).find(d => d.id === id); if (d) verDoc(d); else $('hoja').close(); };
-function formDoc() { const id = nid(), f = { tipo: 'cot', cliente: '', tel: '', nit: '', ciudad: '', dir: '', pagada: false, producir: true, items: [{ prod: '', med: '', c: '1', v: '' }] }, er = error(), li = h('div'), tt = h('div', { className: 'tot' }), extra = h('div'), datos = h('div');
-  const sum = () => tt.textContent = 'Total ' + pesos(f.items.reduce((a, i) => a + num(i.c) * num(i.v), 0));
-  const mas = h('button', { className: 'txt', on: () => { f.items.push({ prod: '', med: '', c: '1', v: '' }); pin(); } }, 'Agregar otro producto');
-  const pin = () => { li.replaceChildren(...f.items.map((it, i) => h('fieldset', {}, campo('Producto', it, 'prod', { a: { list: 'l-prod' } }), h('div', { className: 'tres' }, campo('Medida', it, 'med'), campo('Cantidad', it, 'c', { al: sum, a: { inputMode: 'numeric' } }), campo('Valor c/u', it, 'v', { al: sum, a: { inputMode: 'numeric' } })), f.items.length > 1 ? h('button', { className: 'txt', on: () => { f.items.splice(i, 1); pin(); } }, 'Quitar producto') : null))); mas.hidden = f.items.length >= 12; sum(); };
-  const ex = () => extra.replaceChildren(...f.tipo === 'fac' ? [chk('Ya está pagada', f, 'pagada'), chk('Mandar a producir', f, 'producir')] : [h('small', {}, 'La cotización no cuenta como deuda. Vale por 15 días.')]);
-  const pd = () => datos.replaceChildren(campo('Teléfono (opcional)', f, 'tel', { a: { inputMode: 'tel' } }), h('details', {}, h('summary', {}, 'NIT, ciudad y dirección'), campo('NIT o cédula', f, 'nit'), campo('Ciudad', f, 'ciudad'), campo('Dirección', f, 'dir')));
-  const cli = () => { const k = Object.keys(E.clientes || {}).find(k => norm(k) === norm(f.cliente)), c = k && E.clientes[k]; if (c) { f.tel = c.telefono || f.tel; f.nit = c.nit || f.nit; f.ciudad = c.ciudad || f.ciudad; f.dir = c.direccion || f.dir; pd(); } };
-  pin(); ex(); pd();
-  abrirHoja('Nueva venta', sugerir('l-cli', clientes()), sugerir('l-prod', E.catalogo.map(c => c.n)), elige('¿Qué vas a hacer?', f, 'tipo', [['cot', 'Cotización'], ['fac', 'Factura']], ex), campo('Cliente', f, 'cliente', { al: cli, a: { list: 'l-cli' } }), datos, li, mas, tt, extra, er,
-    boton('Guardar', er, async () => { const items = f.items.map(i => ({ prod: i.prod.trim(), med: i.med.trim(), c: num(i.c), v: num(i.v) })); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : items.some(i => !i.prod || !i.c || !i.v) ? 'Completa producto, cantidad y valor.' : ''; if (er.textContent) return;
-      nuevoDoc((await mandar('doc', { ...f, id, items })).doc); })); }
+function formDoc(pre = {}) { const id = nid(), f = { tipo: 'cot', cliente: '', tel: '', nit: '', ciudad: '', dir: '', fecha: dia(0), pagada: false, producir: true, items: [{ prod: '', med: '', c: '1', v: '', t: '' }], ...pre }, er = error(), li = h('div'), tt = h('div', { className: 'tot' }), extra = h('div'), datos = h('div');
+  const sum = () => tt.textContent = 'Total ' + pesos(f.items.reduce((a, i) => a + num(i.t), 0));
+  const mas = h('button', { className: 'txt', on: () => { f.items.push({ prod: '', med: '', c: '1', v: '', t: '' }); pin(); } }, 'Agregar otro producto');
+  // El valor de cada uno y el total se calculan solos: se escribe cualquiera de los dos.
+  const linea = (it, i) => { 
+    const cv = campo('Valor c/u', it, 'v', { al: () => deUno(), a: { inputMode: 'numeric', placeholder: 'Lo pones tú' } }), ct = campo('Valor total', it, 't', { al: () => deTotal(), a: { inputMode: 'numeric' } });
+    const pon = (c, k, n) => { it[k] = n ? String(n) : ''; c.querySelector('input').value = it[k]; };
+    const deUno = () => { it.manda = 'v'; pon(ct, 't', num(it.c) * num(it.v)); sum(); }, deTotal = () => { it.manda = 't'; pon(cv, 'v', num(it.c) ? Math.round(num(it.t) / num(it.c)) : 0); sum(); };
+    const unaMed = () => { const m = medidasDe(it.prod); if (!it.med && it.prod && E.catalogo.some(c => norm(c.n) === norm(it.prod)) && m.length === 1) med.poner(m[0]); };
+    const med = combo('Medida', it, 'med', () => medidasDe(it.prod));
+    const caja = h('fieldset', {}, combo('Producto', it, 'prod', productos, { al: unaMed, a: { placeholder: 'Toca para elegir' } }), h('div', { className: 'dos' }, med, campo('Cantidad', it, 'c', { al: () => it.manda === 't' ? deTotal() : deUno(), a: { inputMode: 'numeric' } })), h('div', { className: 'dos' }, cv, ct),
+      f.items.length > 1 ? h('button', { className: 'txt', on: () => { f.items.splice(i, 1); pin(); } }, 'Quitar producto') : null); unaMed(); if (it.v && !it.t) deUno(); return caja; };
+  const pin = () => { li.replaceChildren(...f.items.map(linea)); mas.hidden = f.items.length >= 12; sum(); };
+  const ex = () => extra.replaceChildren(...f.tipo === 'fac' ? [h('label', {}, 'Fecha de la factura', h('input', { type: 'date', value: f.fecha, oninput: e => f.fecha = e.target.value })), chk('Ya está pagada', f, 'pagada'), f.dePedido ? null : chk('Mandar a producir', f, 'producir'), h('small', {}, 'El número sale solo. El PDF queda en Drive y la deuda en Cuentas por cobrar.')].filter(Boolean) : [h('small', {}, 'La cotización no cuenta como deuda. Vale por 15 días.')]);
+  const pd = () => datos.replaceChildren(campo('Teléfono (opcional)', f, 'tel', { a: { inputMode: 'tel' } }), h('details', { open: !!(f.nit || f.ciudad || f.dir) }, h('summary', {}, 'NIT, ciudad y dirección'), campo('NIT o cédula', f, 'nit'), combo('Ciudad', f, 'ciudad', () => misClientes().map(c => c.ciudad)), campo('Dirección', f, 'dir')));
+  let puesto = ''; const cli = () => { const c = elCliente(f.cliente), k = c ? norm(c.n) : ''; if (k === puesto) return; if (c || puesto) { for (const x of ['tel', 'nit', 'ciudad', 'dir']) f[x] = c?.[x] || ''; pd(); } puesto = k; };
+  pin(); ex(); pd(); cli();
+  abrirHoja('Nueva venta', dijiste(pre), elige('¿Qué vas a hacer?', f, 'tipo', [['cot', 'Cotización'], ['fac', 'Factura']], ex), campoCliente(f, cli), datos, li, mas, tt, extra, er,
+    boton('Guardar', er, async () => { const items = f.items.map(i => ({ prod: i.prod.trim(), med: i.med.trim(), c: num(i.c), v: num(i.v), t: num(i.t) })); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : items.some(i => !i.prod || !i.c || !i.v) ? 'Completa producto, cantidad y valor.' : f.tipo === 'fac' && !f.fecha ? 'Falta la fecha.' : ''; if (er.textContent) return;
+      const { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir } = f; nuevoDoc((await mandar('doc', { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir, id, items })).doc); })); }
+// ---------- Lo que hace falta comprar ----------
+const COSAS = ['Madera', 'Tela', 'Espuma', 'Pegante', 'Grapas', 'Tornillos', 'Hilo', 'Tríplex', 'Resortes', 'Espejos'];
+function bloqueCompras() { const l = E.compras || [], adm = puede('admin');
+  return [h('div', { className: 'row', style: 'margin-top:26px' }, h('h2', { style: 'margin:0' }, adm ? 'Por comprar' : 'Falta material'), l.length ? pill(String(l.length), 'mal') : null), h('button', { className: 'main claro', style: 'margin:12px 0', on: () => formFalta() }, adm ? 'Agregar a la lista' : 'Avisar que falta algo'),
+    ...l.length || adm ? [lista(l, c => h('li', {}, h('div', { className: 'row' }, h('b', {}, c.que), c.queda ? pill(c.queda, c.queda === 'Se acabó' ? 'mal' : 'esp') : null), h('small', {}, (c.quien === yo ? 'Lo agregaste tú' : 'Lo pidió ' + c.quien) + ' · ' + fecha(iso(new Date(c.ts)))), c.nota ? h('div', {}, h('small', {}, c.nota)) : null,
+      h('div', { className: 'acc' }, adm ? h('button', { on: () => formComprado(c) }, 'Ya lo compré') : null, adm || c.quien === yo ? accion('Quitar', () => mandar('quitarFalta', { id: c.id }), true) : null)), 'No falta nada por ahora.')] : []]; }
+function formFalta(pre) { const f = { cosas: [], otra: '', queda: '', nota: '', ...pre }, id = nid(), er = error(), d = h('div', { className: 'chips' });
+  const pin = () => d.replaceChildren(...unicos([...COSAS, ...f.cosas]).map(x => h('button', { type: 'button', 'aria-pressed': String(f.cosas.includes(x)), on: () => { f.cosas = f.cosas.includes(x) ? f.cosas.filter(y => y !== x) : [...f.cosas, x]; pin(); } }, x))); pin();
+  abrirHoja(puede('admin') ? 'Agregar a la lista de compras' : '¿Qué hace falta?', dijiste(pre), h('p', { style: 'margin-bottom:12px' }, 'Toca todo lo que haga falta.'), d, campo('Otra cosa (opcional)', f, 'otra', { a: { placeholder: 'Ej: patas, cierres' } }), elige('¿Cuánto queda?', f, 'queda', [['Queda poco', 'Queda poco'], ['Se acabó', 'Se acabó']]), campo('Detalle (opcional)', f, 'nota', { a: { placeholder: 'Ej: tela gris, 5 metros' } }), er,
+    boton(puede('admin') ? 'Agregar' : 'Avisar a Harvey', er, async () => { const cosas = [...f.cosas, ...f.otra.split(',')].map(x => x.trim()).filter(Boolean); er.textContent = !cosas.length ? 'Elige qué hace falta.' : ''; if (er.textContent) return; await mandar('falta', { id, cosas, queda: f.queda, nota: f.nota.trim() }); $('hoja').close(); })); }
+function formComprado(c) { const f = { v: '' }, er = error(); abrirHoja('Ya compré ' + c.que.toLowerCase(), campo('¿Cuánto costó? (opcional)', f, 'v', { a: { inputMode: 'numeric' } }), h('small', {}, 'Si lo escribes, queda también en Gastos.'), er, boton('Guardar', er, async () => { await mandar('comprado', { id: c.id, v: num(f.v) }); $('hoja').close(); })); }
+
+// ---------- Hablar: se dice una frase y se abre el formulario ya lleno. Nada se guarda sin revisarlo. ----------
+const dijiste = p => p?.dijo ? h('p', { className: 'dijo' }, 'Revisa antes de guardar. Dijiste: “' + p.dijo + '”') : null;
+const NUMS = Object.fromEntries('cero un dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiun veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta'.split(' ').map((p, i) => [p, i]));
+Object.assign(NUMS, { uno: 1, una: 1, veintiuno: 21, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 });
+const MESES = 'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' '), SEMANA = 'domingo lunes martes miercoles jueves viernes sabado'.split(' ');
+const mismaPalabra = (a, b) => a === b || a + 's' === b || a + 'es' === b || b + 's' === a || b + 'es' === a;
+function entender(texto) {
+  const T = texto.trim().split(/\s+/).map(o => o.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '')).filter(Boolean).map(o => ({ o, n: norm(o), ya: false })), r = { dijo: texto.trim() }, todo = ' ' + T.map(t => t.n).join(' ') + ' ';
+  const gasta = (i, n) => T.slice(i, i + n).forEach(t => t.ya = true), dice = e => e.test(todo);
+  // Busca palabras seguidas que no se hayan usado.
+  const busca = (p, eq = (a, b) => a === b) => T.findIndex((_, i) => i + p.length <= T.length && p.every((x, j) => !T[i + j].ya && eq(T[i + j].n, x)));
+  const toma = (frase, eq) => { const p = frase.split(' '), i = busca(p, eq); if (i < 0) return -1; gasta(i, p.length); return i; };
+  // Fecha
+  const pone = n => r.fecha = dia(n), enMes = (d, m) => { const h0 = new Date(), x = new Date(h0.getFullYear(), m ?? h0.getMonth(), d); if (iso(x) < dia(0)) m == null ? x.setMonth(x.getMonth() + 1) : x.setFullYear(x.getFullYear() + 1); r.fecha = iso(x); };
+  const val = n => /^\d{1,2}$/.test(n) ? +n : NUMS[n] ?? NaN;
+  if (toma('pasado manana') >= 0) pone(2); else if (toma('manana') >= 0) pone(1); else if (toma('hoy') >= 0) pone(0);
+  else { const m = T.findIndex((t, i) => MESES.includes(t.n) && i > 1 && T[i - 1].n === 'de' && val(T[i - 2].n) > 0), s = T.findIndex(t => SEMANA.includes(t.n)), d = T.findIndex((t, i) => /^dias?$/.test(t.n) && i > 1 && T[i - 2].n === 'en' && val(T[i - 1].n) > 0), e = T.findIndex((t, i) => i > 1 && T[i - 1].n === 'el' && /^(para|entrega\w*)$/.test(T[i - 2].n) && val(t.n) > 0 && val(t.n) < 32);
+    if (m > 0) { enMes(val(T[m - 2].n), MESES.indexOf(T[m].n)); gasta(m - 2, 3); } else if (s >= 0) { pone(((SEMANA.indexOf(T[s].n) - new Date().getDay() + 7) % 7) || 7); gasta(s, 1); } else if (d > 0) { pone(val(T[d - 1].n)); gasta(d - 2, 3); } else if (e > 0) { enMes(val(T[e].n)); gasta(e - 1, 2); } }
+  if (r.fecha) T.forEach((t, i) => { if (t.ya && i && /^(el|este|proximo)$/.test(T[i - 1].n)) { T[i - 1].ya = true; if (i > 1 && T[i - 2].n === 'para') T[i - 2].ya = true; } else if (t.ya && i && T[i - 1].n === 'para') T[i - 1].ya = true; });
+  // Producto: gana el que tenga más palabras dichas; si dos empatan, se deja para elegir.
+  const NADA = /^(de|con|la|el|sin|y)$/, pts = E.catalogo.map(c => { const p = norm(c.n).split(' '), hay = p.filter(x => T.some(t => !t.ya && mismaPalabra(t.n, x))); return { c, p, hay: hay.filter(x => !NADA.test(x)).length, n: p.filter(x => !NADA.test(x)).length, sobra: p.length - hay.length }; }).filter(x => x.hay && (x.hay === x.n && !(x.p.includes('sin') && !T.some(t => t.n === 'sin')))).sort((a, b) => b.hay - a.hay || a.sobra - b.sobra);
+  if (pts[0] && !(pts[1] && pts[1].hay === pts[0].hay && pts[1].sobra === pts[0].sobra)) { r.prod = pts[0].c.n; for (const x of pts[0].p) { const t = T.find(t => !t.ya && mismaPalabra(t.n, x)); if (t) t.ya = true; } }
+  // Medida: "1.20", "uno veinte", "un metro con veinte", "2x2", "dos por dos"
+  const P = { 0: ['cero', '00'], 20: ['veinte'], 40: ['cuarenta'], 60: ['sesenta'], 80: ['ochenta'], 90: ['noventa'], 50: ['cincuenta'], 30: ['treinta'], 10: ['diez'], 70: ['setenta'] };
+  const formas = [];
+  for (const m of medidasDe(r.prod || '')) { const k = /^(\d)\.(\d\d)$/.exec(m), x = norm(m).match(/^(\d) ?x ?(\d)$/), v = [norm(m), norm(m).replace('.', ',')];
+    if (k) { v.push(k[1] + k[2], ...k[2][1] === '0' && k[2] !== '00' ? [k[1] + '.' + k[2][0], k[1] + ',' + k[2][0]] : []); for (const a of [k[1], ...k[1] === '1' ? ['uno', 'un', 'una'] : ['dos']]) { for (const b of [String(+k[2]), ...P[+k[2]] || []]) if (+k[2]) v.push(a + ' ' + b, a + ' con ' + b, a + ' metro ' + b, a + ' metro con ' + b, a + ' metros con ' + b); if (!+k[2]) v.push(a + ' metro'); } }
+    if (x) v.push(x[1] + ' x ' + x[2], x[1] + ' por ' + x[2], 'dos por dos', 'dos x dos');
+    v.forEach(y => formas.push([m, y.split(' ')])); }
+  for (const [m, y] of formas.sort((a, b) => b[1].length - a[1].length)) { const i = busca(y); if (i < 0 || /^mil|^pesos/.test(T[i + y.length]?.n || '')) continue; gasta(i, y.length); r.med = m; break; }
+  // Quién lo hace
+  for (const n of E.taller) { const i = T.findIndex(t => !t.ya && t.n === norm(n)); if (i > 0 && (/^(a|que|haga|hace|hacer|asignado|asignale|asignalo|asigna)$/.test(T[i - 1].n) || !/^(para|de|cliente)$/.test(T[i - 1].n))) { r.resp = n; gasta(i, 1); break; } }
+  // Cliente: primero los guardados; si no, lo que diga después de "para".
+  const cl = misClientes().map(c => c.n).sort((a, b) => b.length - a.length);
+  for (const c of cl) if (toma(norm(c)) >= 0) { r.cliente = c; break; }
+  if (!r.cliente) for (const t of T) { if (t.ya || t.n.length < 4 || /^(casa|para|cama|combo|cliente|doña|dona|senor|senora)$/.test(t.n)) continue; const l = cl.filter(c => norm(c).split(' ').includes(t.n)); if (l.length === 1) { r.cliente = l[0]; t.ya = true; break; } }
+  if (!r.cliente) { const i = T.findIndex((t, i) => !t.ya && /^(para|cliente)$/.test(t.n) && T[i + 1] && !T[i + 1].ya && !/^(el|la|los|las|un|una|que|entregar|cliente)$/.test(T[i + 1].n) && !(T[i + 1].n in NUMS) && !/^\d/.test(T[i + 1].n)); if (i >= 0) { const l = []; for (let j = i + 1; j < T.length && l.length < 4 && !T[j].ya && !/^(que|lo|para|de|y|a|con|en|por|un|una|el|debe|valor|cada|entrega\w*|tela|color)$/.test(T[j].n) && !/^\d/.test(T[j].n) && !(T[j].n in NUMS); j++) l.push(j); if (l.length) { r.cliente = l.map(j => T[j].o[0].toUpperCase() + T[j].o.slice(1)).join(' '); r.nuevo = true; gasta(i, l.length + 1); } } }
+  // Números que quedan: los grandes son plata y el primero pequeño es la cantidad.
+  const plata = [];
+  for (let i = 0; i < T.length; i++) { let tot = 0, cur = 0, j = i, hay = false; const s = i; for (; j < T.length && !T[j].ya; j++) { const n = T[j].n.replace(/^\$/, '');
+      if (/^\d{1,3}([.,]\d{3})+$/.test(n)) { cur += +n.replace(/[.,]/g, ''); hay = true; } else if (/^\d+$/.test(n)) { cur += +n; hay = true; } else if (n in NUMS) { cur += NUMS[n]; hay = true; } else if (n === 'mil') { tot += (cur || 1) * 1000; cur = 0; hay = true; } else if (/^mill?on(es)?$/.test(n)) { tot += (cur || 1) * 1e6; cur = 0; hay = true; } else if (n === 'medio' && hay && T[j - 1].n === 'y') tot += 5e5; else if (n === 'y' && hay && T[j + 1] && (T[j + 1].n in NUMS || T[j + 1].n === 'medio')) continue; else break; }
+    if (!hay) continue; const v = tot + cur; if (v >= 1000) { plata.push(v); gasta(s, j - s); if (T[j]?.n === 'pesos') gasta(j, 1); } else if (!r.cant && v > 0 && v < 100 && !/^(en|numero)$/.test(T[s - 1]?.n || '')) { r.cant = String(v); gasta(s, j - s); } i = Math.max(i, j - 1); }
+  if (plata.length) r.v = String(plata[0]);
+  r.cosas = COSAS.filter(c => T.some(t => mismaPalabra(t.n, norm(c)) || (c === 'Pegante' && /^(pega|colbon|boxer)$/.test(t.n)) || (c === 'Tríplex' && t.n === 'triple')));
+  r.queda = dice(/ (acab\w+|no hay|no queda\w*|termin\w+) /) ? 'Se acabó' : dice(/ (poc[oa]s?|casi) /) ? 'Queda poco' : '';
+  const deuda = r.cliente && (E.docs || []).some(d => saldo(d) && norm(d.cliente) === norm(r.cliente));
+  r.tipo = dice(/ cotiza\w* /) ? 'cot' : dice(/ factura\w* /) ? 'fac' : deuda && dice(/ (pago|pagaron|abono|abonaron|consigno|transfirio) /) ? 'pago' : dice(/ (gaste|gasto|gastamos|gastos|compre|compramos|pague|pagamos) /) ? 'gasto' : dice(/ (falta|faltan|acab\w+|comprar|poc[oa]s?|necesit\w+|no hay|se termin\w+) /) && !r.prod ? 'falta' : r.v && !r.prod && !r.cliente ? 'gasto' : 'pedido';
+  // Lo que sobra sirve para decir en qué se gastó o qué falta.
+  const RUIDO = /^(gaste|gasto|gastamos|gastos|compre|compramos|comprar|pague|pagamos|hoy|en|de|del|la|el|los|las|un|una|unos|unas|por|y|a|se|me|nos|que|hay|no|queda|quedan|quedo|poco|poca|pocos|pocas|muy|ya|falta|faltan|acabo|acabaron|acabando|termino|terminaron|hace|hacen|necesito|necesitamos|anota|anotar|pesos|lo|le|para|tambien|casi|esta|estan)$/;
+  const q = T.filter(t => !t.ya), a = q.findIndex(t => !RUIDO.test(t.n)), z = q.findLastIndex(t => !RUIDO.test(t.n)); r.que = a < 0 ? '' : q.slice(a, z + 1).map(t => t.o).join(' '); r.que = r.que && r.que[0].toUpperCase() + r.que.slice(1);
+  r.gasto = dice(/ (transporte|flete|acarreo|gasolina|viaje|trasteo|envio) /) ? 'Transporte' : dice(/ (luz|agua|internet|arriendo|gas|recibo|servicios?) /) ? 'Servicios' : 'Material';
+  return r;
+}
+const QUE_ES = [['pedido', 'Pedido'], ['gasto', 'Gasto'], ['falta', 'Compra'], ['cot', 'Cotización'], ['fac', 'Factura'], ['pago', 'Me pagaron']];
+function llenarDe(r) { const p = { dijo: r.dijo }, item = { prod: r.prod || '', med: r.med || '', c: r.cant || '1', v: r.v || '', t: '' };
+  if (r.tipo === 'pedido') return formPedido(null, r.cliente || '', { ...p, prod: item.prod, med: item.med, cant: item.c, resp: r.resp || '', entrega: r.fecha || dia(7) });
+  if (r.tipo === 'gasto') return formGasto({ ...p, que: r.que, v: r.v || '', tipo: r.gasto });
+  if (r.tipo === 'falta') { const suelta = !r.cosas.length; return formFalta({ ...p, cosas: r.cosas, otra: suelta ? r.que : '', queda: r.queda, nota: suelta || r.cosas.some(c => norm(c) === norm(r.que)) || r.que.split(' ').every(x => /^(y|de)$/.test(x) || r.cosas.some(c => mismaPalabra(norm(c), norm(x)))) ? '' : r.que }); }
+  if (r.tipo === 'pago') { const l = (E.docs || []).filter(d => saldo(d) && norm(d.cliente) === norm(r.cliente || '')); if (l.length === 1) return abonar(l[0], { ...p, ...r.v ? { v: r.v } : {} });
+    return abrirHoja(l.length ? '¿Cuál le pagaron?' : 'No encontré esa deuda', dijiste(p), l.length ? h('ul', { className: 'li2', style: 'padding:0' }, l.map(d => h('li', {}, h('b', {}, nombreDoc(d) + ' · Debe ' + pesos(saldo(d))), h('div', { className: 'acc' }, h('button', { on: () => abonar(d, { ...p, ...r.v ? { v: r.v } : {} }) }, 'Esta'))))) : h('p', {}, 'Di el nombre del cliente que debe, o búscalo en Ventas.'), h('button', { className: 'main claro', on: () => hablar(r.dijo) }, 'Volver a decirlo')); }
+  formDoc({ ...p, tipo: r.tipo, cliente: r.cliente || '', items: [item] }); }
+function hablar(antes) { const f = { t: typeof antes === 'string' ? antes : '', tipo: '' }, er = error(), que = h('div'), R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = h('textarea', { rows: 3, value: f.t, placeholder: 'Aquí sale lo que digas', 'aria-label': 'Lo que digas', oninput: () => { f.t = ta.value; f.tipo = ''; pin(); } });
+  const pin = () => { if (!f.t.trim()) return que.replaceChildren(); const o = { v: f.tipo || entender(f.t).tipo }; que.replaceChildren(elige('Se va a llenar como', o, 'v', QUE_ES, () => f.tipo = o.v)); };
+  // En iPhone el navegador no deja usar bien el micrófono directo; ahí se habla con el del teclado.
+  const directo = R && !/iPhone|iPad|Macintosh/.test(navigator.userAgent) && (!MARCO || document.featurePolicy?.allowsFeature('microphone')), pista = h('p', {}, directo ? 'Toca "Empezar a hablar" y di lo que necesitas.' : matchMedia('(pointer:coarse)').matches ? 'Toca el cuadro y luego el micrófono del teclado. Di lo que necesitas.' : 'Escribe lo que necesitas, como si lo dijeras.');
+  let oye; const mic = directo ? h('button', { className: 'main claro', style: 'margin:0 0 12px', on: () => { if (oye) return oye.stop(); oye = new R(); oye.lang = 'es-CO'; oye.interimResults = true; const b = ta.value ? ta.value + ' ' : '';
+    oye.onresult = e => { ta.value = b + [...e.results].map(x => x[0].transcript).join(''); ta.oninput(); }; oye.onerror = () => { pista.textContent = 'El micrófono no respondió. Usa el del teclado o escríbelo.'; }; oye.onend = () => { oye = null; mic.textContent = 'Empezar a hablar'; }; mic.textContent = 'Te escucho. Toca para parar'; oye.start(); } }, 'Empezar a hablar') : null;
+  abrirHoja('Hablar', pista, mic, ta, que, er, h('button', { className: 'main', on: () => { oye?.stop(); if (!f.t.trim()) { er.textContent = 'Primero di o escribe algo.'; return; } const r = entender(f.t); llenarDe({ ...r, tipo: f.tipo || r.tipo }); } }, 'Llenar'),
+    h('div', { className: 'lab' }, 'Puedes decir'), h('ul', { className: 'li2 ejem', style: 'padding:0' }, [['Un pedido', 'Dos combos 3D de 1.40 para Carlos, que los haga Juan, para el viernes'], ['Un gasto', 'Gasté 50 mil en tela'], ['Algo por comprar', 'Queda poca madera y se acabó la espuma'], ['Una factura', 'Factura para Carlos, un somier de 1.20 a 400 mil'], ['Un pago', 'Carlos me pagó 200 mil']].map(([a, b]) => h('li', {}, h('b', {}, a), h('div', {}, '“' + b + '”')))));
+  pin(); if (!directo) ta.focus(); }
+
+// ---------- Clientes ----------
+function verClientes() { const g = { q: '' }, l = h('ul', { className: 'li2', style: 'padding:0' }), pin = () => { const q = norm(g.q), v = misClientes().filter(c => !q || norm(c.n).includes(q));
+    l.replaceChildren(...v.length ? v.map(c => { const debe = (E.docs || []).filter(d => norm(d.cliente) === norm(c.n)).reduce((a, d) => a + saldo(d), 0), ped = (E.pedidos || []).filter(o => norm(o.cliente) === norm(c.n) && !listo(o)).length;
+      return h('li', {}, h('div', { className: 'row' }, h('b', {}, c.n), debe ? pill('Debe ' + pesos(debe), 'mal') : null), h('small', {}, [c.tel, c.ciudad, ped ? ped + (ped === 1 ? ' pedido pendiente' : ' pedidos pendientes') : ''].filter(Boolean).join(' · ')),
+        h('div', { className: 'acc' }, puede('admin', 'facturas') ? h('button', { on: () => formDoc({ cliente: c.n }) }, 'Vender') : null, puede('admin', 'pedidos') ? h('button', { on: () => formPedido(null, c.n) }, 'Subir pedido') : null, puede('admin', 'facturas', 'pedidos') ? h('button', { on: () => formCliente(c) }, 'Editar') : null)); }) : [h('li', {}, 'No hay ningún cliente con ese nombre.')]); };
+  pin(); abrirHoja('Clientes', h('button', { className: 'main', on: () => formCliente() }, 'Agregar cliente'), campo('Buscar', g, 'q', { al: pin }), l); }
+function formCliente(c) { const f = { n: '', tel: '', nit: '', ciudad: '', dir: '', ...c }, er = error(), u = { con: '' }, eu = error(), todo = puede('admin', 'facturas');
+  abrirHoja(c ? c.n : 'Nuevo cliente', c ? null : campo('Nombre', f, 'n'), ...todo ? [campo('Teléfono', f, 'tel', { a: { inputMode: 'tel' } }), campo('NIT o cédula', f, 'nit'), combo('Ciudad', f, 'ciudad', () => misClientes().map(x => x.ciudad)), campo('Dirección', f, 'dir')] : [], er,
+    c && !todo ? null : boton('Guardar cliente', er, async () => { er.textContent = !f.n.trim() ? 'Escribe el nombre.' : !c && elCliente(f.n) ? 'Ese cliente ya está guardado como ' + elCliente(f.n).n + '.' : ''; if (er.textContent) return; await mandar('cliente', { n: f.n, tel: f.tel, nit: f.nit, ciudad: f.ciudad, dir: f.dir }); verClientes(); }),
+    c && todo ? h('details', {}, h('summary', {}, '¿Está repetido con otro nombre?'), h('p', {}, 'Todo lo de ' + c.n + ' pasa a verse con el cliente que elijas.'), combo('Es el mismo que', u, 'con', () => misClientes().map(x => x.n).filter(n => n !== c.n)), eu, borrarBoton('Unir clientes', eu, async () => { const x = elCliente(u.con); if (!x || x.n === c.n) throw Error('Elige un cliente de la lista.'); await mandar('unirCliente', { n: c.n, con: x.n }); verClientes(); })) : null,
+    c ? borrarBoton('Quitar de la lista', er, async () => { await mandar('quitarCliente', { n: c.n }); verClientes(); }) : null); }
+const botonClientes = () => h('button', { className: 'main claro', style: 'margin-top:12px', on: verClientes }, 'Clientes');
+function formCuenta(d) { const f = d ? { cliente: d.cliente, num: d.num, fecha: d.fecha, v: String(d.valor), abono: '' } : { cliente: '', num: '', fecha: dia(0), v: '', abono: '' }, op = nid(), er = error();
+  abrirHoja(d ? 'Editar cuenta' : 'Anotar una deuda', d ? null : h('p', {}, 'Para una deuda que no salió de una factura de la app.'), campoCliente(f), campo('Valor', f, 'v', { a: { inputMode: 'numeric' } }), h('div', { className: 'dos' }, campo('N.º (opcional)', f, 'num'), h('label', {}, 'Fecha', h('input', { type: 'date', value: f.fecha || '', oninput: e => f.fecha = e.target.value }))), d ? null : campo('Ya abonó (opcional)', f, 'abono', { a: { inputMode: 'numeric' } }), er,
+    boton(d ? 'Guardar cambios' : 'Guardar deuda', er, async () => { er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !num(f.v) ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('cuenta', { id: d?.id, op, cliente: f.cliente, num: f.num, fecha: f.fecha, v: num(f.v), abono: num(f.abono) }); $('hoja').close(); })); }
 function convertir(d) { const f = { producir: true }, er = error(); abrirHoja('Convertir en factura', h('p', {}, d.cliente + ' aceptó la cotización ' + d.num + ' por ' + pesos(d.valor) + '. Quedará como deuda hasta que registres el pago.'), chk('Mandar a producir', f, 'producir'), er,
   boton('Convertir', er, async () => nuevoDoc((await mandar('convertir', { id: d.id, producir: f.producir })).doc))); }
-function abonar(d) { const f = { v: String(saldo(d)) }, op = nid(), er = error(); abrirHoja('Registrar pago', h('p', {}, d.cliente + ' debe ' + pesos(saldo(d)) + '.'), campo('¿Cuánto pagó?', f, 'v', { a: { inputMode: 'numeric' } }), er,
+function abonar(d, pre) { const f = { v: String(saldo(d)), ...pre }, op = nid(), er = error(); abrirHoja('Registrar pago', dijiste(pre), h('p', {}, d.cliente + ' debe ' + pesos(saldo(d)) + '.'), campo('¿Cuánto pagó?', f, 'v', { a: { inputMode: 'numeric' } }), er,
   boton('Guardar pago', er, async () => { const v = num(f.v); er.textContent = !v ? 'Escribe cuánto pagó.' : v > saldo(d) ? 'Es más de lo que debe.' : ''; if (er.textContent) return; await mandar('abonar', { id: d.id, v, op }); $('hoja').close(); })); }
 function verDoc(d) { const n = nombreDoc(d), er = error(), t = num(d.tel) ? String(num(d.tel)) : '', tel = t.length === 10 ? '57' + t : t.length > 10 ? t : '';
-  const txt = 'Hola, ' + d.cliente + '. Te comparto la ' + n.toLowerCase() + ' de Casa Nube:\n' + d.items.map(i => '- ' + i.c + ' x ' + i.prod + ' ' + i.med + ': ' + pesos(i.c * i.v)).join('\n') + '\nTotal: ' + pesos(d.valor) + (d.tipo === 'cot' ? '\nVálida hasta el ' + fecha(d.vence) : saldo(d) ? '\nSaldo: ' + pesos(saldo(d)) : '\nPagada. ¡Gracias!');
+  const txt = 'Hola, ' + d.cliente + '. Te comparto la ' + n.toLowerCase() + ' de Casa Nube:\n' + d.items.map(i => '- ' + i.c + ' x ' + i.prod + ' ' + i.med + ': ' + pesos(totalDe(i))).join('\n') + '\nTotal: ' + pesos(d.valor) + (d.tipo === 'cot' ? '\nVálida hasta el ' + fecha(d.vence) : saldo(d) ? '\nSaldo: ' + pesos(saldo(d)) : '\nPagada. ¡Gracias!');
   const wa = h('a', { className: 'main wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), target: '_blank', rel: 'noopener' }, 'Enviar mensaje por WhatsApp');
   // El PDF se alista antes: el celular solo deja compartir justo después de un toque.
   const pb = d.pdf ? h('button', { className: 'main wa', disabled: true }, 'Preparando el PDF…') : null;
@@ -318,10 +473,11 @@ function verDoc(d) { const n = nombreDoc(d), er = error(), t = num(d.tel) ? Stri
     pb.disabled = false; pb.textContent = s ? 'Enviar PDF por WhatsApp' : 'Descargar PDF'; pb.onclick = () => { if (s) return navigator.share({ files: [a], text: n + ' de Casa Nube' }).catch(() => {}); const u = URL.createObjectURL(a); h('a', { href: u, download: r.nombre }).click(); setTimeout(() => URL.revokeObjectURL(u), 9e3); }; }).catch(e => { pb.textContent = 'PDF no disponible'; er.textContent = e.message; }); }
   abrirHoja(n, h('div', { className: 'hojadoc' }, h('div', { className: 'cab' }, h('img', { src: document.querySelector('#s-quien header img').src, alt: 'Casa Nube', width: 150 }), h('span', {}, n)),
     h('p', {}, h('b', {}, d.cliente), h('br'), h('small', {}, 'Fecha: ' + fecha(d.fecha) + (d.tipo === 'cot' ? ' · Válida hasta: ' + fecha(d.vence) : ''))),
-    h('ul', {}, d.items.map(i => h('li', { className: 'row' }, h('span', {}, i.c + ' × ' + i.prod + ' ' + i.med), h('b', {}, pesos(i.c * i.v))))), h('div', { className: 'tot' }, 'Total ' + pesos(d.valor)), d.tipo === 'fac' ? h('small', {}, saldo(d) ? 'Saldo pendiente: ' + pesos(saldo(d)) : 'Pagada') : null),
+    h('ul', {}, d.items.map(i => h('li', { className: 'row' }, h('span', {}, i.c + ' × ' + i.prod + ' ' + i.med), h('b', {}, pesos(totalDe(i)))))), h('div', { className: 'tot' }, 'Total ' + pesos(d.valor)), d.tipo === 'fac' ? h('small', {}, saldo(d) ? 'Saldo pendiente: ' + pesos(saldo(d)) : 'Pagada') : null),
     pb, d.items.length ? wa : null, er,
     d.conPagos && puede('admin', 'cobros') ? borrarBoton('Deshacer el último pago', er, async () => { await mandar('deshacerAbono', { id: d.id }); $('hoja').close(); }) : null,
-    puede('admin', 'facturas') ? borrarBoton(d.tipo === 'cot' ? 'Borrar cotización' : 'Anular factura', er, async () => { await mandar('anularDoc', { id: d.id }); $('hoja').close(); }) : null); }
+    d.manual && puede('admin', 'cobros') ? h('button', { className: 'txt', style: 'width:100%', on: () => formCuenta(d) }, 'Editar cuenta') : null,
+    puede('admin', 'facturas') || (d.manual && puede('cobros')) ? borrarBoton(d.tipo === 'cot' ? 'Borrar cotización' : d.manual ? 'Borrar cuenta' : 'Anular factura', er, async () => { await mandar('anularDoc', { id: d.id }); $('hoja').close(); }) : null); }
 
 // ---------- Avisos en el celular ----------
 const conAvisos = !MARCO && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
