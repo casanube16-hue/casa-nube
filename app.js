@@ -27,9 +27,10 @@ const quitar = async (s, k) => db ? op(s, 'readwrite', o => o.delete(k)) : void 
 // La dirección de Google no va escrita aquí porque este código es público: llega en el link y el celular la guarda.
 // Queda como ?c= para que el ícono instalado también la lleve, aunque el celular borre lo guardado.
 const MARCO = window.top !== window.self; // abierta dentro del link de siempre, sin instalar
-let API_URL = '';
+const VINO = /&i=1$/.test(location.search); // viene del botón Descargar
+let API_URL = '', PIDE = VINO;
 async function direccion() {
-  const m = /^(?:#|\?c=)([\w-]{40,120})$/.exec(location.hash || location.search);
+  const m = /^(?:#|\?c=)([\w-]{40,120})(?:&i=1)?$/.exec(location.hash || location.search);
   if (m) await poner('kv', 'conexion', m[1]);
   const id = m ? m[1] : await leer('kv', 'conexion');
   if (id) { API_URL = 'https://script.google.com/macros/s/' + id + '/exec'; history.replaceState(null, '', './?c=' + id); }
@@ -179,10 +180,11 @@ async function quitarPerfil(n) {
   api(n, 'salir', { destino: s?.endpoint || '' }).catch(() => {}).finally(async () => { await quitar('kv', 'llave-' + n); await quitar('kv', 'estado-' + n); await quitar('kv', 'aviso-' + n); });
   await poner('kv', 'perfiles', (await perfiles()).filter(x => x !== n)); elegir(false);
 }
-async function pedirCodigo(n) {
-  if ($('hoja').open && $('hoja').dataset.codigo) return;
-  let crear = false; const g = { a: '', b: '' }, er = error(), adm = n === 'Harvey';
-  if (adm) try { crear = !(await api('', 'perfiles')).adminListo; } catch (e) { return abrirHoja('Sin conexión', h('p', {}, e.message)); }
+async function pedirCodigo(n, crear = false) {
+  if (!crear && $('hoja').open && $('hoja').dataset.codigo) return;
+  const g = { a: '', b: '' }, er = error(), adm = n === 'Harvey';
+  // El cuadro sale de una vez; mientras se escribe, Google va despertando y dice si la clave de Harvey ya existe.
+  if (!crear) api('', 'perfiles').then(r => { if (adm && !r.adminListo && $('hoja').open && $('hoja').dataset.codigo) pedirCodigo(n, true); }).catch(() => {});
   const entra = async () => { er.textContent = !g.a.trim() ? 'Escribe el código.' : crear && g.a.trim().length < 4 ? 'Usa 4 números o más.' : crear && g.a !== g.b ? 'Las dos claves no son iguales.' : ''; if (er.textContent) return;
     const r = await api('', 'entrar', { perfil: n, codigo: g.a.trim() });
     await poner('kv', 'llave-' + n, r.llave); const m = await perfiles(); if (!m.includes(n)) await poner('kv', 'perfiles', [...m, n]);
@@ -193,9 +195,9 @@ async function pedirCodigo(n) {
 }
 async function entrar(n) {
   yo = n; E = await leer('kv', 'estado-' + n);
-  if (!E) { try { await api(n, 'estado'); E = await leer('kv', 'estado-' + n); } catch (e) { yo = null; return e.codigo === 'llave' ? pedirCodigo(n) : abrirHoja('Sin conexión', h('p', {}, e.message)); } }
+  const nuevo = !E; if (!E) { try { await api(n, 'estado'); E = await leer('kv', 'estado-' + n); } catch (e) { yo = null; return e.codigo === 'llave' ? pedirCodigo(n) : abrirHoja('Sin conexión', h('p', {}, e.message)); } }
   f = await leer('kv', 'borrador-' + n) || { ...VACIO }; tab = TABS.filter(t => t[3].includes(E.rol))[0]?.[0]; semana = 0; busca = '';
-  ver(esTaller() ? 'casa' : 'admin'); await pintar(); tutorial(); sincronizar(); avisar();
+  ver(esTaller() ? 'casa' : 'admin'); await pintar(); tutorial(); if (!nuevo || (await cola()).length) sincronizar(); avisar();
 }
 
 // ---------- Tutorial. Para anunciar algo nuevo, agrega un paso con un id que no exista. ----------
@@ -506,31 +508,55 @@ const instalada = () => matchMedia('(display-mode: standalone)').matches || navi
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; ofrecer(); });
 addEventListener('appinstalled', () => { instalar = null; poner('kv', 'instalada', true); $('instala').close(); });
 const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), ANDROID = /android/i.test(navigator.userAgent);
-// Cada paso: texto normal y, entre asteriscos, lo que hay que tocar.
+// Cada paso dibuja la parte de la pantalla que se ve en ese momento, con un aro en lo que hay que tocar.
+const D_COMP = 'M12 15V3.5M8 7l4-4 4 4M7 10H5.5v10.5h13V10H17', D_MAS = 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM12 8.5v7M8.5 12h7', D_BAJA = 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14', D_ATRAS = 'M14.5 5l-7 7 7 7', D_SIG = 'M9.5 5l7 7-7 7', D_LIBRO = 'M12 6v14M12 6C9 4 6 4 3 5v13c3-1 6-1 9 2 3-3 6-3 9-2V5c-3-1-6-1-9 1', D_CUAD = 'M8 8h12v12H8zM4 16V4h12';
+const trazo = (d, x, y, c = 'g') => `<path class="${c}" d="${d}" transform="translate(${x - 12} ${y - 12})"/>`, letra = (t, x, y, c = '') => `<text class="${c}" x="${x}" y="${y + 5}">${t}</text>`, caja = (x, y, w, a, r = 12, c = 'c') => `<rect class="${c}" x="${x}" y="${y}" width="${w}" height="${a}" rx="${r}"/>`;
+const tres = (x, y, v) => [-7, 0, 7].map(k => `<circle class="p" cx="${v ? x : x + k}" cy="${v ? y + k : y}" r="2.6"/>`).join(''), aro = (x, y, w = 46, a = 46) => caja(x - w / 2, y - a / 2, w, a, 23, 'aro');
+const pantalla = (arriba, s) => `<svg viewBox="0 0 280 132" aria-hidden="true"><path class="t" d="${arriba ? 'M8 134V28A22 22 0 0 1 30 6H250A22 22 0 0 1 272 28V134' : 'M8-2V104A22 22 0 0 0 30 126H250A22 22 0 0 0 272 104V-2'}"/>${s}</svg>`;
+const menu = (t, d, x, dx, y, dy) => `<svg viewBox="0 0 280 132" aria-hidden="true">${caja(8, 4, 264, 124, 16)}${x ? trazo(dx, 40, 22, 'g v') + letra(x, 66, 22, 'v') : caja(66, 18, 110, 9, 4, 'n')}${caja(14, 40, 252, 52, 14, 'aro')}${trazo(d, 40, 66)}${letra(t, 66, 66, 'f')}${y ? trazo(dy, 40, 110, 'g v') + letra(y, 66, 110, 'v') : caja(66, 106, 90, 9, 4, 'n')}</svg>`;
+// La fila de botones redondos de la hoja de compartir. "Ver más" abre el resto de la lista.
+const D_MARCA = 'M7 4h10v16l-5-5-5 5z', D_BUSCA = 'M18 11V4H6v16h6M9 8h6M9 12h3M15.5 13a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M17.5 17.5l2.5 2.5';
+const redondos = `<svg viewBox="0 0 280 132" aria-hidden="true">${caja(8, 4, 264, 124, 16)}${[[D_CUAD, 44, 'Copiar'], [D_MARCA, 108, ''], ['M3 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0M15 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9 14c1-2 5-2 6 0', 170, '']].map(([d, x, t]) => `<circle class="n" cx="${x}" cy="54" r="24"/>${trazo(d, x, 54, 'g v')}${letra(t, x, 96, 's m')}`).join('')}<circle class="n" cx="232" cy="54" r="24"/>${trazo('M6 9.5l6 6 6-6', 232, 54)}${letra('Ver más', 232, 96, 'f m c14')}${caja(194, 22, 74, 90, 20, 'aro')}</svg>`;
+const fin = (t, b) => `<svg viewBox="0 0 280 132" aria-hidden="true">${caja(8, 4, 264, 124, 16)}${letra(t, 24, 34, 's')}${caja(174, 12, 90, 44, 22, 'aro')}${letra(b, 219, 34, 'f m')}<image href="icono-192.png" x="24" y="68" width="44" height="44"/>${letra('Casa Nube', 80, 90, 'f')}</svg>`;
+const COMPARTE = ['Toca "Compartir"', '', menu('Compartir', D_COMP, '', '', 'Agregar a Marcadores', D_MARCA)], INICIO = [['Baja y toca "Ver más"', '', redondos], ['Baja y toca "Agregar a Inicio"', '', menu('Agregar a Inicio', D_MAS, 'Buscar en la página', D_BUSCA)]], AGREGAR = ['Toca "Agregar"', '', fin('Agregar a Inicio', 'Agregar')];
 const GUIA = {
-  ios: ['Toca *Compartir*, el cuadrado con la flecha hacia arriba. Si no lo ves, toca primero los tres puntos *•••*.', 'Baja en la lista y toca *Agregar a inicio*. Si no aparece, toca antes *Ver más*.', 'Si sale *Abrir como app web*, déjalo prendido. Toca *Agregar*.', 'Cierra esta página y entra por el ícono de *Casa Nube*. Ahí escribes tu código una vez más.'],
-  android: ['Toca los tres puntos *⋮* de arriba a la derecha.', 'Toca *Instalar app* o *Agregar a pantalla principal*.', 'Confirma con *Instalar*.', 'Cierra esta página y entra por el ícono de *Casa Nube*.'] };
-const pasosDe = k => GUIA[k].map(t => h('li', {}, t.split('*').map((x, n) => n % 2 ? h('b', {}, x) : x)));
-const sePuede = () => !instalada() && (IOS || ANDROID || !!instalar);
+  // Safari nuevo: compartir queda dentro del botón de rayitas o, en otros iPhone, de los tres puntos.
+  rayas: [['Toca aquí, abajo', '', pantalla(0, `<circle class="c" cx="40" cy="92" r="19"/>${trazo(D_ATRAS, 40, 92)}${caja(68, 73, 144, 38, 19)}${trazo('M4 7h16M4 12h16M4 17h10', 90, 92)}${letra('casanube', 146, 92, 'm s')}${trazo('M18.5 12a6.5 6.5 0 1 1-2-4.700M16.500 3v4.500H12', 194, 92, 'g v')}<circle class="c" cx="240" cy="92" r="19"/>${trazo(D_CUAD, 240, 92)}${aro(90, 92)}`)], COMPARTE, ...INICIO, AGREGAR],
+  nuevo: [['Toca aquí, abajo', '', pantalla(0, `<circle class="c" cx="40" cy="92" r="19"/>${trazo(D_ATRAS, 40, 92)}${caja(68, 73, 144, 38, 19)}${letra('casanube', 140, 92, 'm s')}<circle class="c" cx="240" cy="92" r="19"/>${tres(240, 92)}${aro(240, 92)}`)], COMPARTE, ...INICIO, AGREGAR],
+  // Safari con la barra de siempre.
+  barra: [['Toca aquí, abajo', '', pantalla(0, `${caja(26, 14, 228, 34, 12)}${letra('casanube', 140, 31, 'm s')}${trazo(D_ATRAS, 38, 88)}${trazo(D_SIG, 86, 88)}${trazo(D_COMP, 140, 87)}${trazo(D_LIBRO, 194, 88)}${trazo(D_CUAD, 242, 88)}${aro(140, 87)}`)], ...INICIO, AGREGAR],
+  // Chrome en iPhone: está arriba, junto a la dirección.
+  chrome: [['Toca aquí, arriba', '', pantalla(1, `${caja(24, 34, 232, 46, 23)}${letra('casanube', 128, 57, 'm s')}${trazo(D_COMP, 232, 56)}${aro(232, 57)}`)], ...INICIO, AGREGAR],
+  android: [['Toca aquí, arriba', '', pantalla(1, `${caja(24, 36, 188, 42, 21)}${letra('casanube', 118, 57, 'm s')}${tres(238, 57, 1)}${aro(238, 57)}`)], ['Toca "Instalar app"', 'También puede decir "Agregar a pantalla principal".', menu('Instalar app', D_BAJA)], ['Toca "Instalar"', '', fin('Instalar app', 'Instalar')]],
+  pc: [['Toca aquí, arriba a la derecha', '', `<svg viewBox="0 0 280 132" aria-hidden="true">${caja(8, 4, 264, 140, 14)}${caja(24, 34, 206, 46, 23, 'n')}${letra('casanube', 44, 57, 's')}${trazo('M20 13v4H4V5h8M9 21h6M17 3v7M14 7.5l3 3 3-3', 204, 57)}${tres(252, 57, 1)}${aro(204, 57)}</svg>`], ['Toca "Instalar"', '', fin('Instalar app', 'Instalar')]] };
+let modo = 0;
+// La primera opción es la que corresponde a este navegador; "No veo ese botón" pasa a la siguiente.
+const formas = () => { const u = navigator.userAgent, v = +(u.match(/Version\/(\d+)/) || [])[1]; return !IOS ? [ANDROID ? 'android' : 'pc'] : /CriOS|EdgiOS|FxiOS/.test(u) ? ['chrome', 'rayas', 'barra', 'nuevo'] : v >= 26 ? ['rayas', 'nuevo', 'barra', 'chrome'] : ['barra', 'rayas', 'nuevo', 'chrome']; };
+function pintarGuia() {
+  const f = formas(), cambiar = f.length > 1 ? h('button', { type: 'button', className: 'otro', onclick: () => { modo++; pintarGuia(); } }, 'A mí no me sale así') : null;
+  $('i-pasos').replaceChildren(...GUIA[f[modo % f.length]].map(([t, x, s], i) => h('li', {}, h('b', {}, t), x ? h('small', {}, x) : null, h('div', { className: 'muestra', innerHTML: s }), i ? null : cambiar)),
+    h('li', {}, h('b', {}, 'Listo. Entra siempre por aquí'), h('small', {}, 'Queda junto a tus otras apps, como WhatsApp.'), h('div', { className: 'icono' }, h('img', { src: 'icono-192.png', alt: 'Ícono de Casa Nube' }), h('small', {}, 'Casa Nube'))));
+}
+const CEL = IOS || ANDROID, sePuede = () => !instalada() && (CEL || MARCO || VINO || !!instalar);
 function guiaInstalar() {
   if ($('instala').open) return;
-  const boton = MARCO || !!instalar, nav = /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
-  $('i-pasos').hidden = boton; $('i-si').hidden = !boton; $('i-si').textContent = MARCO ? 'Continuar' : 'Instalar'; $('i-no').textContent = boton ? 'Ahora no' : 'Entendido';
-  if (!boton) $('i-pasos').replaceChildren(...pasosDe(IOS ? 'ios' : 'android'));
-  $('i-txt').textContent = MARCO ? 'Queda con su ícono, abre sin internet y te llegan los avisos. Toca Continuar: se abre otra página que te muestra cómo. Si no quieres instalarla, sigue usándola aquí; es la misma.'
-    : instalar ? 'Queda con su ícono y abre aunque no haya internet. Toca Instalar y confirma.' : IOS && !nav && !/Safari/.test(navigator.userAgent) ? 'Abre esta página en Safari y sigue estos pasos:' : 'Sigue estos pasos:';
-  $('instala').showModal();
+  const boton = MARCO || !!instalar;
+  $('i-tit').textContent = 'Descarga la app en tu ' + (CEL ? 'celular' : 'computador');
+  $('i-pasos').hidden = boton; $('i-si').hidden = !boton; $('i-si').textContent = 'Descargar'; $('i-no').textContent = boton ? 'Ahora no' : 'Entendido';
+  if (!boton) { modo = 0; pintarGuia(); }
+  $('i-txt').textContent = (instalar ? 'Toca Descargar y luego Instalar. Es gratis y abre más rápido.' : MARCO ? 'Es gratis. Toca Descargar y sigue los dibujos.' : 'Es gratis. Sigue los dibujos y toca lo que está en naranja.') + (CEL ? '' : ' Para tenerla en el celular, abre este mismo link allá.');
+  $('instala').showModal(); $('instala').scrollTop = 0;
 }
 async function ofrecer() {
-  $('instalar').hidden = !sePuede();
-  if (!sePuede() || $('hoja').open || $('tuto').open || (!instalar && await leer('kv', 'instalada'))) return;
+  for (const b of document.querySelectorAll('.bajar')) { b.hidden = !sePuede(); b.onclick = guiaInstalar; }
+  if (PIDE && !instalada()) { if (!CEL && !instalar) await new Promise(r => setTimeout(r, 3000)); if (PIDE) { PIDE = false; return guiaInstalar(); } }
+  if (!sePuede() || (!CEL && MARCO) || $('hoja').open || $('tuto').open || (!instalar && await leer('kv', 'instalada'))) return;
   if (Date.now() - (await leer('kv', 'instalar-luego') || 0) < 864e5) return;
   // En Android el botón de instalar tarda un poco en estar listo.
   if (ANDROID && !MARCO && !instalar) { await new Promise(r => setTimeout(r, 5000)); if (instalar || yo || $('hoja').open) return; }
   guiaInstalar();
 }
-$('instalar').onclick = guiaInstalar;
-$('i-si').onclick = async () => { if (MARCO) { window.open(location.href, '_blank', 'noopener'); return $('instala').close(); } const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
+$('i-si').onclick = async () => { if (MARCO) { window.open(location.href + '&i=1', '_blank', 'noopener'); return $('instala').close(); } const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
 $('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -542,6 +568,6 @@ async function manifiesto() {
   document.head.append(h('link', { rel: 'manifest', href: 'manifest.webmanifest' + location.search }));
 }
 abrir().then(async () => { navigator.storage?.persist?.().catch(() => {});
-  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca "Instalar en este celular".'; return; }
+  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca "Descargar la app".'; return; }
   manifiesto();
   const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
