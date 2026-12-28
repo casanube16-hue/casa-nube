@@ -367,7 +367,7 @@ const TONOS = [['Rojo', '#DC2626'], ['Rosado', '#DB2777'], ['Morado', '#9333EA']
 function eligeEstado(t, f) {
   const caja = h('div'), er = error(), g = { n: '', color: TONOS[0][1] };
   const pin = () => caja.replaceChildren(elige(t, f, 'estado', estados().map(([v, x]) => [v, [punto(colorDe(v)), x]])));
-  const nuevo = h('details', { className: 'nuevo' }, h('summary', {}, 'Crear otro estado'), campo('Nombre', g, 'n', { a: { placeholder: 'Ej: En pintura', maxLength: 30 } }), h('div', { className: 'tonos' }, elige('Color', g, 'color', TONOS.map(([x, c]) => [c, [punto(c), x]]))), er,
+  const nuevo = h('details', { className: 'nuevo' }, h('summary', {}, 'Crear otro estado'), campo('Nombre', g, 'n', { a: { placeholder: 'Escribe el nombre', maxLength: 30 } }), h('div', { className: 'tonos' }, elige('Color', g, 'color', TONOS.map(([x, c]) => [c, [punto(c), x]]))), er,
     boton('Crear estado', er, async () => { const n = g.n.trim(); er.textContent = n ? '' : 'Escribe el nombre del estado.'; if (!n) return; await mandar('nuevoEstado', { n, color: g.color }); f.estado = n; g.n = ''; nuevo.querySelector('input').value = ''; nuevo.open = false; pin(); pinQuita(); }));
   const quita = h('details', { className: 'nuevo' }), pinQuita = () => { quita.hidden = !(E.propios || []).length; quita.replaceChildren(h('summary', {}, 'Quitar un estado que creaste'), ...(E.propios || []).map(n => h('div', { className: 'row', style: 'margin-top:12px' }, h('b', {}, n), accion('Quitar', async () => { await mandar('borrarEstado', { n }); if (f.estado === n) f.estado = 'No empezado'; pin(); pinQuita(); }, true)))); };
   nuevo.querySelector('.main')?.classList.add('claro'); pin(); pinQuita(); return h('div', {}, caja, nuevo, quita);
