@@ -279,10 +279,11 @@ const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : d.manual ? 'Cuenta' :
 const filaDoc = (d, solo) => h('li', {}, h('div', { className: 'row' }, h('b', {}, solo === true ? nombreDoc(d) : d.cliente), d.tipo === 'cot' ? pill('Cotización', 'esp') : saldo(d) ? pill('Debe ' + pesos(saldo(d)), 'mal') : pill('Pagada', 'bien')),
   h('small', {}, (solo === true ? '' : nombreDoc(d) + ' · ') + pesos(d.valor) + (d.abono ? ' · Abonó ' + pesos(d.abono) : '') + (d.fecha ? ' · ' + fecha(d.fecha) : '')),
   h('div', { className: 'acc' }, h('button', { on: () => verDoc(d) }, d.pdf ? 'Ver y descargar' : 'Ver'), d.tipo === 'cot' && puede('admin', 'facturas') ? h('button', { on: () => convertir(d) }, 'Convertir en factura') : saldo(d) && puede('admin', 'cobros') ? h('button', { on: () => abonar(d) }, 'Registrar pago') : null));
-// Lo que ya se sabe del cliente, arriba de sus pedidos o facturas. Con "Vender" o "Nuevo pedido" sus datos ya van puestos.
+// Lo que ya se sabe del cliente, arriba de sus facturas. En los pedidos solo va el nombre. Con "Vender" o "Nuevo pedido" sus datos ya van puestos.
 const ficha = (n, enPedidos) => { const c = n && elCliente(n), ve = puede('admin', 'facturas'); if (!c || !puede('admin', 'facturas', 'pedidos')) return [];
+  if (enPedidos) return [h('li', { className: 'ficha' }, h('div', { className: 'acc', style: 'margin:0' }, h('button', { on: () => formPedido(null, c.n) }, 'Nuevo pedido')))];
   const datos = [c.tel && 'Tel. ' + c.tel, c.nit && 'NIT ' + c.nit, c.ciudad, c.dir].filter(Boolean).join(' · ');
-  return [h('li', { className: 'ficha' }, ve ? h('small', {}, datos || 'Todavía no tiene teléfono ni dirección guardados.') : null, h('div', { className: 'acc' }, enPedidos ? h('button', { on: () => formPedido(null, c.n) }, 'Nuevo pedido') : h('button', { on: () => formDoc({ cliente: c.n }) }, 'Vender'), ve ? h('button', { on: () => formCliente(c) }, 'Sus datos') : null))]; };
+  return [h('li', { className: 'ficha' }, ve ? h('small', {}, datos || 'Todavía no tiene teléfono ni dirección guardados.') : null, h('div', { className: 'acc' }, h('button', { on: () => formDoc({ cliente: c.n }) }, 'Vender'), ve ? h('button', { on: () => formCliente(c) }, 'Sus datos') : null))]; };
 const debenDe = l => l.reduce((a, d) => a + saldo(d), 0);
 const grupoDocs = (l, fijo) => { const d = debenDe(l); return grupo('d', l[0].cliente, d ? pill('Debe ' + pesos(d), 'mal') : l[0].tipo === 'cot' ? pill('Cotización', 'esp') : pill('Al día', 'bien'), [...ficha(l[0].cliente), ...l.map(x => filaDoc(x, true))], fijo, fijo); };
 const piezas = n => n + (n === 1 ? ' pieza' : ' piezas');
