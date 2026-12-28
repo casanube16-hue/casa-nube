@@ -181,8 +181,8 @@ async function pedirCodigo(n) {
     await poner('kv', 'llave-' + n, r.llave); const m = await perfiles(); if (!m.includes(n)) await poner('kv', 'perfiles', [...m, n]);
     $('hoja').close(); entrar(n); };
   const b = boton(crear ? 'Crear clave y entrar' : 'Entrar', er, entra), cl = (t, k) => campo(t, g, k, { a: { type: adm ? 'password' : 'text', inputMode: adm ? 'text' : 'numeric', autocomplete: 'off', onkeydown: e => { if (e.key === 'Enter') b.click(); } } });
-  abrirHoja(crear ? 'Crea la clave de Harvey' : OTROS[n] ? OTROS[n][1] : n, h('p', {}, crear ? 'Esta clave abre todo el panel. Guárdala bien y no la compartas.' : 'Escribe tu código. Solo lo pide esta vez.'), cl(adm ? 'Clave' : 'Código', 'a'), crear ? cl('Repite la clave', 'b') : null, er, b);
-  $('hoja').dataset.codigo = 1; $('hoja').querySelector('input').focus();
+  abrirHoja(crear ? 'Crea la clave de Harvey' : OTROS[n] ? OTROS[n][1] : n, h('p', {}, crear ? 'Inventa una clave de 4 números o más y escríbela dos veces. Con ella Harvey entra desde cualquier celular.' : adm ? 'Escribe la clave de Harvey. Este celular la recuerda.' : 'Escribe tu código de siempre. Este celular lo recuerda.'), cl(adm ? 'Clave' : 'Código', 'a'), crear ? cl('Repite la clave', 'b') : null, er, b);
+  $('hoja').dataset.codigo = 1;  $('hoja').querySelector('input').focus();
 }
 async function entrar(n) {
   yo = n; E = await leer('kv', 'estado-' + n);
@@ -349,26 +349,43 @@ let instalar = null;
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; ofrecer(); });
 addEventListener('appinstalled', () => { instalar = null; poner('kv', 'instalada', true); $('instala').close(); });
-async function ofrecer() {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), android = /android/i.test(navigator.userAgent);
-  if (instalada() || $('instala').open || (MARCO ? !ios && !android : !ios && !instalar)) return;
-  if (!instalar && await leer('kv', 'instalada')) return;
-  if (Date.now() - (await leer('kv', 'instalar-luego') || 0) < 864e5) return;
-  $('i-pasos').hidden = MARCO || !!instalar; $('i-si').hidden = !MARCO && !instalar; $('i-txt').textContent = MARCO ? 'Así te queda con su ícono, abre sin internet y te llegan los avisos. Si no quieres, sigue usándola aquí.' : ios ? 'Así te queda con su ícono y abre aunque no haya internet. En iPhone, hazlo desde Safari:' : 'Así te queda con su ícono y abre aunque no haya internet.';
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), ANDROID = /android/i.test(navigator.userAgent);
+// Cada paso: texto normal y, entre asteriscos, lo que hay que tocar.
+const GUIA = {
+  ios: ['Toca *Compartir*, el cuadrado con la flecha hacia arriba. Si no lo ves, toca primero los tres puntos *•••*.', 'Baja en la lista y toca *Agregar a inicio*. Si no aparece, toca antes *Ver más*.', 'Si sale *Abrir como app web*, déjalo prendido. Toca *Agregar*.', 'Cierra esta página y entra por el ícono de *Casa Nube*. Ahí escribes tu código una vez más.'],
+  android: ['Toca los tres puntos *⋮* de arriba a la derecha.', 'Toca *Instalar app* o *Agregar a pantalla principal*.', 'Confirma con *Instalar*.', 'Cierra esta página y entra por el ícono de *Casa Nube*.'] };
+const pasosDe = k => GUIA[k].map(t => h('li', {}, t.split('*').map((x, n) => n % 2 ? h('b', {}, x) : x)));
+const sePuede = () => !instalada() && (IOS || ANDROID || !!instalar);
+function guiaInstalar() {
+  if ($('instala').open) return;
+  const boton = MARCO || !!instalar, nav = /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+  $('i-pasos').hidden = boton; $('i-si').hidden = !boton; $('i-si').textContent = MARCO ? 'Continuar' : 'Instalar'; $('i-no').textContent = boton ? 'Ahora no' : 'Entendido';
+  if (!boton) $('i-pasos').replaceChildren(...pasosDe(IOS ? 'ios' : 'android'));
+  $('i-txt').textContent = MARCO ? 'Queda con su ícono, abre sin internet y te llegan los avisos. Toca Continuar: se abre otra página que te muestra cómo. Si no quieres instalarla, sigue usándola aquí; es la misma.'
+    : instalar ? 'Queda con su ícono y abre aunque no haya internet. Toca Instalar y confirma.' : IOS && !nav && !/Safari/.test(navigator.userAgent) ? 'Abre esta página en Safari y sigue estos pasos:' : 'Sigue estos pasos:';
   $('instala').showModal();
 }
+async function ofrecer() {
+  $('instalar').hidden = !sePuede();
+  if (!sePuede() || $('hoja').open || $('tuto').open || (!instalar && await leer('kv', 'instalada'))) return;
+  if (Date.now() - (await leer('kv', 'instalar-luego') || 0) < 864e5) return;
+  // En Android el botón de instalar tarda un poco en estar listo.
+  if (ANDROID && !MARCO && !instalar) { await new Promise(r => setTimeout(r, 5000)); if (instalar || yo || $('hoja').open) return; }
+  guiaInstalar();
+}
+$('instalar').onclick = guiaInstalar;
 $('i-si').onclick = async () => { if (MARCO) { window.open(location.href, '_blank', 'noopener'); return $('instala').close(); } const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
 $('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // El manifiesto se pone cuando ya se sabe la dirección: sw.js la agrega al inicio del ícono. En iPhone no hace falta, el ícono abre el link tal como está.
 async function manifiesto() {
-  if (MARCO || /iphone|ipad|ipod/i.test(navigator.userAgent) || !('serviceWorker' in navigator)) return;
+  if (MARCO || IOS || !('serviceWorker' in navigator)) return;
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) await new Promise(r => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 4000); });
   document.head.append(h('link', { rel: 'manifest', href: 'manifest.webmanifest' + location.search }));
 }
 abrir().then(async () => { navigator.storage?.persist?.().catch(() => {});
-  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca Instalar.'; return; }
+  if (!await direccion()) { ver('quien'); $('pregunta').textContent = 'Hay que instalarla otra vez'; $('agregar').hidden = true; $('nota').textContent = 'Borra este ícono, entra por el link de siempre y toca "Instalar en este celular".'; return; }
   manifiesto();
   const m = await perfiles(); if (m.length === 1) await entrar(m[0]); else await elegir(false); ofrecer(); });
