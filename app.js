@@ -25,6 +25,7 @@ const quitar = async (s, k) => db ? op(s, 'readwrite', o => o.delete(k)) : void 
 
 // ---------- Conexión ----------
 // La dirección de Google no va escrita aquí porque este código es público: llega en el link (después del #) y el celular la guarda.
+const MARCO = window.top !== window.self; // abierta dentro del link de siempre, sin instalar
 let API_URL = '';
 async function direccion() {
   const m = /^#([\w-]{40,120})$/.exec(location.hash);
@@ -312,7 +313,7 @@ function verDoc(d) { const n = nombreDoc(d), er = error(), t = num(d.tel) ? Stri
   const wa = h('a', { className: 'main wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt), target: '_blank', rel: 'noopener' }, 'Enviar mensaje por WhatsApp');
   // El PDF se alista antes: el celular solo deja compartir justo después de un toque.
   const pb = d.pdf ? h('button', { className: 'main wa', disabled: true }, 'Preparando el PDF…') : null;
-  if (pb) { wa.className = 'main claro'; api(yo, 'pdf', { id: d.id }).then(r => { const b = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), a = new File([b], r.nombre, { type: 'application/pdf' }), s = navigator.canShare?.({ files: [a] });
+  if (pb) { wa.className = 'main claro'; api(yo, 'pdf', { id: d.id }).then(r => { const b = Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0)), a = new File([b], r.nombre, { type: 'application/pdf' }), s = !MARCO && navigator.canShare?.({ files: [a] });
     pb.disabled = false; pb.textContent = s ? 'Enviar PDF por WhatsApp' : 'Descargar PDF'; pb.onclick = () => { if (s) return navigator.share({ files: [a], text: n + ' de Casa Nube' }).catch(() => {}); const u = URL.createObjectURL(a); h('a', { href: u, download: r.nombre }).click(); setTimeout(() => URL.revokeObjectURL(u), 9e3); }; }).catch(e => { pb.textContent = 'PDF no disponible'; er.textContent = e.message; }); }
   abrirHoja(n, h('div', { className: 'hojadoc' }, h('div', { className: 'cab' }, h('img', { src: document.querySelector('#s-quien header img').src, alt: 'Casa Nube', width: 150 }), h('span', {}, n)),
     h('p', {}, h('b', {}, d.cliente), h('br'), h('small', {}, 'Fecha: ' + fecha(d.fecha) + (d.tipo === 'cot' ? ' · Válida hasta: ' + fecha(d.vence) : ''))),
@@ -322,7 +323,7 @@ function verDoc(d) { const n = nombreDoc(d), er = error(), t = num(d.tel) ? Stri
     puede('admin', 'facturas') ? borrarBoton(d.tipo === 'cot' ? 'Borrar cotización' : 'Anular factura', er, async () => { await mandar('anularDoc', { id: d.id }); $('hoja').close(); }) : null); }
 
 // ---------- Avisos en el celular ----------
-const conAvisos = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const conAvisos = !MARCO && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const suscripcion = async () => { try { return conAvisos ? await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() : null; } catch (e) { return null; } };
 async function avisar() {
   if (!conAvisos || !yo || !E?.avisos || $('tuto').open || $('instala').open || $('avisa').open || Notification.permission === 'denied') return;
@@ -349,13 +350,13 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 addEventListener('appinstalled', () => { instalar = null; poner('kv', 'instalada', true); $('instala').close(); });
 async function ofrecer() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), android = /android/i.test(navigator.userAgent);
-  if (instalada() || $('instala').open || (!ios && !instalar)) return;
+  if (instalada() || $('instala').open || (MARCO ? !ios && !android : !ios && !instalar)) return;
   if (!instalar && await leer('kv', 'instalada')) return;
   if (Date.now() - (await leer('kv', 'instalar-luego') || 0) < 864e5) return;
-  $('i-pasos').hidden = !!instalar; $('i-si').hidden = !instalar; $('i-txt').textContent = ios ? 'Así te queda con su ícono y abre aunque no haya internet. En iPhone, hazlo desde Safari:' : 'Así te queda con su ícono y abre aunque no haya internet.';
+  $('i-pasos').hidden = MARCO || !!instalar; $('i-si').hidden = !MARCO && !instalar; $('i-txt').textContent = MARCO ? 'Así te queda con su ícono, abre sin internet y te llegan los avisos. Si no quieres, sigue usándola aquí.' : ios ? 'Así te queda con su ícono y abre aunque no haya internet. En iPhone, hazlo desde Safari:' : 'Así te queda con su ícono y abre aunque no haya internet.';
   $('instala').showModal();
 }
-$('i-si').onclick = async () => { const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
+$('i-si').onclick = async () => { if (MARCO) { window.open(location.href, '_blank', 'noopener'); return $('instala').close(); } const e = instalar; instalar = null; $('instala').close(); e?.prompt(); };
 $('i-no').onclick = () => $('instala').close(); $('instala').onclose = () => { if (!instalada()) poner('kv', 'instalar-luego', Date.now()); avisar(); };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
