@@ -94,7 +94,7 @@ h2{margin:22px 0 10px}
 
 <section id="s-admin" hidden><header><div class="in row"><h1 id="a-tit" style="font-size:26px"></h1><button id="a-cambiar">Cambiar</button></div></header>
 <main><div class="net wait" id="a-red" style="margin:0 0 12px" hidden>Sin internet. Ves lo último que se guardó.</div><div id="a-cuerpo"></div><button id="vertuto" style="margin-top:18px;border:0;color:light-dark(#135a72,#a9dcec);font-weight:600;padding:8px 2px">Ver el tutorial otra vez</button>
-<p id="prueba"><small>Copia de prueba: nada de lo que hagas aquí toca el Excel real.</small></p></main><nav id="a-nav" aria-label="Secciones"></nav></section>
+</main><nav id="a-nav" aria-label="Secciones"></nav></section>
 
 <section id="s-form" hidden><header><div class="in row"><h1>Nueva pieza</h1><button id="volver">Volver</button></div></header>
 <main><label class="foto" for="foto"><span id="fotov">Tocar para tomar la foto</span><input class="vh" type="file" id="foto" accept="image/*" capture="environment"></label>
@@ -108,6 +108,8 @@ h2{margin:22px 0 10px}
 <dialog id="instala" aria-labelledby="i-tit"><img src="icono-192.png" alt="" width="72" height="72" style="border-radius:16px;margin-bottom:14px"><h2 id="i-tit">Instala la app en tu celular</h2><p id="i-txt" style="min-height:0"></p>
 <ol id="i-pasos" hidden><li>Toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li><li>Elige <b>Agregar a inicio</b>.</li><li>Abre la app desde el ícono nuevo.</li></ol>
 <div class="row" style="margin-top:20px"><button id="i-no" style="border:0;color:var(--soft);font-weight:600;min-height:54px">Ahora no</button><button class="main" id="i-si">Instalar</button></div></dialog>
+<dialog id="avisa" aria-labelledby="v-tit"><span class="av" id="v-ic"><svg class="ic" aria-hidden="true"><use href="#i-camp"/></svg></span><h2 id="v-tit">¿Te avisamos?</h2><p id="v-txt" style="min-height:0"></p><p class="err" id="v-err" role="alert" style="min-height:0"></p>
+<div class="row" style="margin-top:20px"><button id="v-no" style="border:0;color:var(--soft);font-weight:600;min-height:54px">Ahora no</button><button class="main" id="v-si">Activar avisos</button></div></dialog>
 <dialog id="tuto" aria-labelledby="t-tit"><span class="av" id="t-ic"></span><h2 id="t-tit"></h2><p id="t-txt"></p><div class="pasos" id="t-pasos" aria-hidden="true"></div>
 <div class="row"><button id="t-omitir">Omitir</button><button class="main" id="t-sig"></button></div></dialog>
 
@@ -119,6 +121,6 @@ h2{margin:22px 0 10px}
 <symbol id="i-fac" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></symbol>
 <symbol id="i-cobro" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 12h.01M17.5 12h.01"/></symbol>
 <symbol id="i-perfil" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/></symbol>
-<symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-camp" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol><symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
 <symbol id="i-espera" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol></svg>
-<script src="config.js"></script><script src="app.js"></script></body></html>
+<script src="app.js"></script></body></html>
