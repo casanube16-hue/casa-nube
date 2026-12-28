@@ -179,7 +179,7 @@ async function pedirCodigo(n) {
     const r = await api('', 'entrar', { perfil: n, codigo: g.a.trim() });
     await poner('kv', 'llave-' + n, r.llave); const m = await perfiles(); if (!m.includes(n)) await poner('kv', 'perfiles', [...m, n]);
     $('hoja').close(); entrar(n); };
-  const b = boton(crear ? 'Crear clave y entrar' : 'Entrar', er, entra), cl = (t, k) => campo(t, g, k, { a: { type: adm ? 'password' : 'text', inputMode: adm ? 'text' : 'numeric', autocomplete: 'off', onkeydown: e => e.key === 'Enter' && b.click() } });
+  const b = boton(crear ? 'Crear clave y entrar' : 'Entrar', er, entra), cl = (t, k) => campo(t, g, k, { a: { type: adm ? 'password' : 'text', inputMode: adm ? 'text' : 'numeric', autocomplete: 'off', onkeydown: e => { if (e.key === 'Enter') b.click(); } } });
   abrirHoja(crear ? 'Crea la clave de Harvey' : OTROS[n] ? OTROS[n][1] : n, h('p', {}, crear ? 'Esta clave abre todo el panel. Guárdala bien y no la compartas.' : 'Escribe tu código. Solo lo pide esta vez.'), cl(adm ? 'Clave' : 'Código', 'a'), crear ? cl('Repite la clave', 'b') : null, er, b);
   $('hoja').dataset.codigo = 1; $('hoja').querySelector('input').focus();
 }
