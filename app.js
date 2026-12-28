@@ -152,7 +152,7 @@ $('nueva').onclick = () => { ver('form'); llenar(); }; $('volver').onclick = () 
 $('cambiar').onclick = $('a-cambiar').onclick = () => { yo = null; E = null; elegir(false); };
 
 // ---------- Perfiles ----------
-const OTROS = { Harvey: ['casa', 'Harvey (administrador)'], Pedidos: ['lista', 'Pedidos'], Facturas: ['fac', 'Facturas'], Cobros: ['cobro', 'Cuentas por cobrar'] };
+const OTROS = { Harvey: ['casa', 'Harvey'], Pedidos: ['lista', 'Pedidos'], Facturas: ['fac', 'Facturas'], Cobros: ['cobro', 'Cuentas por cobrar'] };
 const TALLER = ['Willy', 'Jonathan', 'Juan'];
 const perfiles = async () => await leer('kv', 'perfiles') || [];
 async function elegir(agregando) {
