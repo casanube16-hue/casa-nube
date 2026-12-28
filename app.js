@@ -115,16 +115,18 @@ async function pintarTaller() {
   $('lista').replaceChildren(...mias.map(p => {
     const b = h('button', { 'aria-label': 'Borrar ' + p.prod + ' ' + p.med }, 'Borrar');
     b.onclick = async () => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = '¿Seguro?'; setTimeout(() => { delete b.dataset.s; b.textContent = 'Borrar'; }, 3000); return; } await encolar('borrarPieza', { id: p.id }); await pintar(); sincronizar(); };
-    return h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('small', {}, pesos(p.valor) + (p.obs ? ' · ' + p.obs : '')), p.espera ? h('div', {}, h('small', { className: 'wait' }, 'Falta enviarla')) : null), b);
+    return h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('small', {}, pesos(p.valor) + (p.obs ? ' · ' + p.obs : '')), p.espera ? h('div', {}, h('small', { className: 'wait' }, 'Falta enviarla')) : medidasDe(p.prod).length > 1 && E.catalogo.some(c => norm(c.n) === norm(p.prod)) ? h('div', {}, h('button', { className: 'txt', style: 'padding-left:0', on: () => cambiarMedida(p) }, 'Cambiar medida')) : null), b);
   }));
   if (!mias.length) $('lista').append(h('li', { style: 'display:block' }, 'Aún no has registrado nada.'));
   const ts = (E.pedidos || []).map(o => ({ ...o, hecho: o.hecho + porEnviar.filter(p => p.pedido === o.id && !(E.piezas || []).some(x => x.id === p.id)).length })).filter(o => o.hecho < o.cant).sort(porEntrega);
   $('compras').replaceChildren(...bloqueCompras());
   pendientes = ts; $('porhacer').hidden = !ts.length;
-  $('tareas').replaceChildren(...ts.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
+  $('tareas').replaceChildren(...porCliente(ts).flatMap(g => [g[0].cliente ? h('li', { className: 'cli' }, g[0].cliente) : '', ...g.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
     o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas && 'Tela: ' + o.telas, o.detalles].filter(Boolean).join(' · '))) : null, o.conFoto ? h('button', { className: 'txt', on: () => referencia(o) }, 'Ver foto de ejemplo') : null),
-    h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar'))));
+    h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar')))]));
 }
+// Un grupo por cliente. Va primero el que tenga la entrega más cercana.
+const porCliente = l => { const m = new Map(); l.forEach(o => { const k = norm(o.cliente || ''); m.has(k) ? m.get(k).push(o) : m.set(k, [o]); }); return [...m.values()]; };
 const porEntrega = (a, b) => (a.entrega || '9') < (b.entrega || '9') ? -1 : 1;
 
 const VACIO = { foto: '', prod: '', med: '', valor: '', obs: '', pedido: '', otra: false }; let f = { ...VACIO };
@@ -138,8 +140,8 @@ function medidas() { const c = elegido(), libre = !c && !!f.prod.trim();
 // Lo que Harvey le asignó: al tocarlo se llena solo y, al guardar, el pedido queda hecho.
 let pendientes = [];
 function deQuePedido() { $('depedido').hidden = !pendientes.length;
-  $('delista').replaceChildren(...[...pendientes, null].map(o => h('button', { type: 'button', 'aria-pressed': String(o ? o.id === f.pedido : !!f.otra && !f.pedido), on: () => { tomarPedido(o); } },
-    o ? h('span', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('small', {}, [o.cant > 1 ? o.hecho + ' de ' + o.cant + ' hechas' : '', o.telas && 'Tela: ' + o.telas, 'Entrega ' + fecha(o.entrega)].filter(Boolean).join(' · '))) : h('span', {}, 'Otra pieza que no está aquí')))); }
+  $('delista').replaceChildren(...[...porCliente(pendientes).flat(), null].map(o => h('button', { type: 'button', 'aria-pressed': String(o ? o.id === f.pedido : !!f.otra && !f.pedido), on: () => { tomarPedido(o); } },
+    o ? h('span', {}, o.cliente ? h('b', { className: 'cli' }, o.cliente) : null, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('small', {}, [o.cant > 1 ? o.hecho + ' de ' + o.cant + ' hechas' : '', o.telas && 'Tela: ' + o.telas, 'Entrega ' + fecha(o.entrega)].filter(Boolean).join(' · '))) : h('span', {}, 'Otra pieza que no está aquí')))); }
 function tomarPedido(o) { if (o) { const c = E.catalogo.find(c => norm(c.n) === norm(o.prod)); f = { ...f, prod: c ? c.n : o.prod, med: c ? c.m.find(m => norm(m) === norm(o.med)) || '' : o.med, valor: '', pedido: o.id, otra: false }; } else f = { ...f, ...f.pedido ? { prod: '', med: '', valor: '' } : {}, pedido: '', otra: true }; llenar(); borrador(); }
 function fotoVer() { $('fotov').replaceChildren(...f.foto ? [h('img', { src: f.foto, alt: 'Foto de la pieza' })] : [icono('cam'), 'Tomar la foto de la pieza']); }
 function llenar() { $('prod').value = f.prod; $('med').value = f.med; $('valor').value = f.valor; $('obs').value = f.obs; $('foto').value = ''; $('err').textContent = ''; $('ops').hidden = true; if (f.pedido && !pendientes.some(o => o.id === f.pedido)) f.pedido = ''; fotoVer(); medidas(); deQuePedido(); }
@@ -258,17 +260,27 @@ const semanaDe = n => { const d = domingo(); d.setDate(d.getDate() - 7 * n); ret
 const cuentas = s => { const p = E.piezas.filter(x => iso(domingo(x.ts)) === s), pg = (E.pagos || {})[s] || {};
   return E.taller.map(n => { const m = p.filter(x => x.quien === n), gana = m.reduce((a, x) => a + x.valor, 0); return { n, piezas: m, gana, pagado: pg[n] || 0, debe: Math.max(0, gana - (pg[n] || 0)) }; }); };
 
-const filaPedido = o => { const l = listo(o), tarde = !l && o.entrega && o.entrega < dia(0);
-  return h('li', {}, h('div', { className: 'row' }, h('b', {}, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('span', { className: 'pills' }, tarde ? pill('Atrasado', 'mal') : null, pillEstado(l ? (o.estado === 'Entregado' ? o.estado : LISTOS[0]) : o.hecho && o.estado === 'No empezado' ? 'En Proceso' : o.estado))),
-    h('small', {}, o.cliente + ' · ' + (o.resp || 'Sin asignar') + (l ? '' : ' · Entrega ' + fecha(o.entrega))), o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas, o.detalles].filter(Boolean).join(' · '))) : null,
+const estadoDe = o => listo(o) ? (o.estado === 'Entregado' ? o.estado : LISTOS[0]) : o.hecho && o.estado === 'No empezado' ? 'En Proceso' : o.estado;
+// Un cliente que se abre y se cierra tocándolo. Se acuerda de cómo quedó mientras la app esté abierta.
+const plegado = {};
+const grupo = (t, n, marca, filas, abierto, fijo) => { const k = t + norm(n || ''), d = h('details', { className: 'card grupo', open: fijo || (plegado[k] ?? abierto) }, h('summary', {}, h('span', { className: 'cli' }, n || 'Sin cliente'), marca), h('ul', { className: 'li2' }, filas)); d.querySelector('summary').onclick = () => { if (!fijo) plegado[k] = !d.open; }; return d; };
+const filaPedido = (o, solo) => { const l = listo(o), tarde = !l && o.entrega && o.entrega < dia(0);
+  return h('li', {}, h('div', { className: 'row' }, solo === true ? h('b', {}, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')) : h('b', { className: 'cli' }, o.cliente || 'Sin cliente'), h('span', { className: 'pills' }, tarde ? pill('Atrasado', 'mal') : null, pillEstado(estadoDe(o)))),
+    solo === true ? null : h('div', { className: 'que' }, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('small', {}, (o.resp || 'Sin asignar') + (l ? '' : ' · Entrega ' + fecha(o.entrega))), o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas, o.detalles].filter(Boolean).join(' · '))) : null,
     h('div', { className: 'avance' }, h('i', { style: 'width:' + Math.min(100, (l ? 1 : o.hecho / o.cant) * 100) + '%' })), h('div', { className: 'row' }, h('small', {}, o.hecho + ' de ' + o.cant + ' registradas'), h('button', { className: 'txt', on: () => cambiarEstado(o) }, 'Estado')),
     h('div', { className: 'acc' }, h('button', { on: () => formPedido(o) }, 'Editar'), puede('admin') ? h('button', { on: () => formDoc({ tipo: 'fac', cliente: o.cliente, producir: false, dePedido: true, items: [{ prod: o.prod, med: o.med, c: String(o.cant), v: '', t: '' }] }) }, 'Facturar') : null)); };
 function cambiarEstado(o) { const f = { estado: o.estado }, er = error();
   abrirHoja('Estado del pedido', h('p', {}, o.cant + ' × ' + o.prod + ' ' + o.med + ' de ' + o.cliente), eligeEstado('', f), er, boton('Guardar estado', er, async () => { await mandar('pedido', { ...o, estado: f.estado }); $('hoja').close(); })); }
 const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : d.manual ? 'Cuenta' : 'Factura') + (d.num ? ' ' + d.num : '');
-const filaDoc = d => h('li', {}, h('div', { className: 'row' }, h('b', {}, d.cliente), d.tipo === 'cot' ? pill('Cotización', 'esp') : saldo(d) ? pill('Debe ' + pesos(saldo(d)), 'mal') : pill('Pagada', 'bien')),
-  h('small', {}, nombreDoc(d) + ' · ' + pesos(d.valor) + (d.fecha ? ' · ' + fecha(d.fecha) : '')),
+const filaDoc = (d, solo) => h('li', {}, h('div', { className: 'row' }, h('b', {}, solo === true ? nombreDoc(d) : d.cliente), d.tipo === 'cot' ? pill('Cotización', 'esp') : saldo(d) ? pill('Debe ' + pesos(saldo(d)), 'mal') : pill('Pagada', 'bien')),
+  h('small', {}, (solo === true ? '' : nombreDoc(d) + ' · ') + pesos(d.valor) + (d.abono ? ' · Abonó ' + pesos(d.abono) : '') + (d.fecha ? ' · ' + fecha(d.fecha) : '')),
   h('div', { className: 'acc' }, h('button', { on: () => verDoc(d) }, d.pdf ? 'Ver y descargar' : 'Ver'), d.tipo === 'cot' && puede('admin', 'facturas') ? h('button', { on: () => convertir(d) }, 'Convertir en factura') : saldo(d) && puede('admin', 'cobros') ? h('button', { on: () => abonar(d) }, 'Registrar pago') : null));
+// Lo que ya se sabe del cliente, arriba de sus pedidos o facturas. Con "Vender" o "Nuevo pedido" sus datos ya van puestos.
+const ficha = (n, enPedidos) => { const c = n && elCliente(n), ve = puede('admin', 'facturas'); if (!c || !puede('admin', 'facturas', 'pedidos')) return [];
+  const datos = [c.tel && 'Tel. ' + c.tel, c.nit && 'NIT ' + c.nit, c.ciudad, c.dir].filter(Boolean).join(' · ');
+  return [h('li', { className: 'ficha' }, ve ? h('small', {}, datos || 'Todavía no tiene teléfono ni dirección guardados.') : null, h('div', { className: 'acc' }, enPedidos ? h('button', { on: () => formPedido(null, c.n) }, 'Nuevo pedido') : h('button', { on: () => formDoc({ cliente: c.n }) }, 'Vender'), ve ? h('button', { on: () => formCliente(c) }, 'Sus datos') : null))]; };
+const debenDe = l => l.reduce((a, d) => a + saldo(d), 0);
+const grupoDocs = (l, fijo) => { const d = debenDe(l); return grupo('d', l[0].cliente, d ? pill('Debe ' + pesos(d), 'mal') : l[0].tipo === 'cot' ? pill('Cotización', 'esp') : pill('Al día', 'bien'), [...ficha(l[0].cliente), ...l.map(x => filaDoc(x, true))], fijo, fijo); };
 const piezas = n => n + (n === 1 ? ' pieza' : ' piezas');
 const lista = (l, fila, vacio) => h('ul', { className: 'card li2' }, l.length ? l.map(fila) : h('li', {}, vacio));
 
@@ -287,19 +299,21 @@ function pintarPanel() {
       cifra('Te deben', pesos(deuda), deben.length + (deben.length === 1 ? ' factura' : ' facturas'), 'ventas'), cifra('Debes pagar', pesos(sm.reduce((a, x) => a + x.debe, 0)), 'esta semana', 'pagos'),
       cifra('Por producir', piezas(pend.reduce((a, o) => a + Math.max(0, o.cant - o.hecho), 0)), pend.length + (pend.length === 1 ? ' pedido' : ' pedidos'), 'produccion'), cifra('Atrasados', tarde.length, tarde.length ? 'revísalos hoy' : 'todo a tiempo', 'produccion')),
       ...bloqueCompras(), h('h2', {}, 'Lo que sigue'), lista(pend.slice(0, 3), filaPedido, 'No hay nada pendiente por producir.'),
-      h('h2', {}, 'Quién debe más'), lista(deben.slice(0, 5), filaDoc, 'Nadie te debe.'), h('button', { className: 'txt', style: 'margin-top:14px', on: historial }, 'Ver historial de cambios'));
+      h('h2', {}, 'Quién debe más'), ...deben.length ? porCliente(deben).sort((x, y) => debenDe(y) - debenDe(x)).slice(0, 5).map(l => grupoDocs(l, false)) : [lista([], null, 'Nadie te debe.')], h('button', { className: 'txt', style: 'margin-top:14px', on: historial }, 'Ver historial de cambios'));
   }
-  if (tab === 'produccion') { const res = h('div'), g = { quien, enEstado };
-    const pin = () => { const q = norm(busca), v = ps.filter(o => (!q || norm([o.cliente, o.prod, o.med, o.telas, o.detalles, o.resp].join(' ')).includes(q)) && (!quien || (quien === '-' ? !o.resp : o.resp === quien)) && (!enEstado || o.estado === enEstado)), filtra = q || quien || enEstado, a = v.filter(o => !listo(o)).sort(porEntrega), l = v.filter(listo).reverse();
-      res.replaceChildren(h('h2', {}, 'Por producir (' + a.length + ')'), lista(a, filaPedido, filtra ? 'Nada con esa búsqueda.' : 'No hay pedidos pendientes.'), ...l.length ? [h('h2', {}, 'Terminados (' + l.length + ')'), lista(l.slice(0, filtra ? 200 : 40), filaPedido)] : []); };
+  if (tab === 'produccion') { const res = h('div'), chips = h('div', { className: 'chips fil', role: 'group', 'aria-label': 'Ver por estado' }), orden = (E.ordenCli || []).map(norm), puesto = g => { const x = orden.indexOf(norm(g[0].cliente)); return (g.some(o => !listo(o)) ? 0 : 1e4) + (x < 0 ? 5e3 : x); };
+    const pin = () => { const q = norm(busca), b = ps.filter(o => (!q || norm([o.cliente, o.prod, o.med, o.telas, o.detalles, o.resp].join(' ')).includes(q)) && (!quien || (quien === '-' ? !o.resp : o.resp === quien))), v = b.filter(o => !enEstado || estadoDe(o) === enEstado), filtra = !!(q || quien || enEstado);
+      chips.replaceChildren(...estados().map(([e, n]) => h('button', { type: 'button', 'aria-pressed': String(enEstado === e), on: () => { enEstado = enEstado === e ? '' : e; pin(); } }, punto(colorDe(e)), n, h('b', {}, String(b.filter(o => estadoDe(o) === e).length)))));
+      const gs = porCliente([...v.filter(o => !listo(o)).sort(porEntrega), ...v.filter(listo).reverse()]).sort((x, y) => puesto(x) - puesto(y));
+      res.replaceChildren(h('h2', {}, 'Pedidos por cliente'), ...gs.length ? gs.map(g => { const n = g.filter(o => !listo(o)).length; return grupo('p', g[0].cliente, n ? pill(n + ' por entregar', 'esp') : pill('Todo listo', 'bien'), [...ficha(g[0].cliente, true), ...g.map(o => filaPedido(o, true))], filtra || n > 0, filtra); }) : [lista([], null, filtra ? 'Nada con esa búsqueda.' : 'Todavía no hay pedidos.')]); };
     pin();
-    const lista2 = (t, k, ops) => h('select', { 'aria-label': t, onchange: e => { if (k === 'quien') quien = e.target.value; else enEstado = e.target.value; pin(); } }, h('option', { value: '' }, t), ops.map(([v, x]) => h('option', { value: v, selected: g[k] === v }, x)));
     c.replaceChildren(h('button', { className: 'main', on: () => formPedido() }, 'Subir pedido'), botonClientes(), h('input', { type: 'text', placeholder: 'Buscar cliente, producto o tela', 'aria-label': 'Buscar', value: busca, style: 'margin-top:16px', oninput: e => { busca = e.target.value; pin(); } }),
-      h('div', { className: 'dos', style: 'margin-top:10px' }, lista2('Todos', 'quien', [...E.taller.map(n => [n, n]), ['-', 'Sin asignar']]), lista2('Cualquier estado', 'enEstado', estados())), res); }
-  if (tab === 'ventas') { const res = h('div'), pin = () => { const q = norm(busca), v = ds.filter(d => !q || norm(d.cliente + ' ' + d.num).includes(q)), g = (t, l) => l.length ? [h('h2', {}, t), lista(l.slice(0, 80), filaDoc)] : [];
-      const a = g('Sin pagar', v.filter(saldo).sort((a, b) => saldo(b) - saldo(a))), b = g('Cotizaciones', v.filter(d => d.tipo === 'cot')), p = g('Pagadas', v.filter(d => d.tipo === 'fac' && !saldo(d))); res.replaceChildren(...a, ...b, ...p, ...a.length + b.length + p.length ? [] : [h('p', {}, q ? 'No hay nada con ese nombre.' : 'Todavía no hay ventas.')]); };
+      h('select', { 'aria-label': 'Quién lo hace', style: 'margin:10px 0', onchange: e => { quien = e.target.value; pin(); } }, [['', 'Todos los muchachos'], ...E.taller.map(n => [n, n]), ['-', 'Sin asignar']].map(([v, x]) => h('option', { value: v, selected: quien === v }, x))), chips, res); }
+  if (tab === 'ventas') { const facs = ds.filter(d => d.tipo === 'fac'), res = h('div'), pin = () => { const q = norm(busca), v = ds.filter(d => !q || norm(d.cliente + ' ' + d.num).includes(q)), peso = d => saldo(d) ? 0 : d.tipo === 'cot' ? 1 : 2;
+      const gs = porCliente([...v].sort((x, y) => peso(x) - peso(y))).sort((x, y) => debenDe(y) - debenDe(x) || peso(x[0]) - peso(y[0]));
+      res.replaceChildren(...gs.length ? [h('h2', {}, puede('cobros') ? 'Cuentas por cliente' : 'Ventas por cliente'), ...gs.map(l => grupoDocs(l, !!q))] : [h('p', {}, q ? 'No hay nada con ese nombre.' : 'Todavía no hay ventas.')]); };
     pin();
-    c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], ...puede('admin', 'cobros') ? [h('button', { className: 'main' + (puede('admin') ? ' claro' : ''), style: puede('admin') ? 'margin-top:12px' : '', on: () => formCuenta() }, 'Anotar una deuda')] : [], botonClientes(), h('div', { className: 'card row', style: 'padding:14px 16px;margin-top:16px' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))),
+    c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], ...puede('admin', 'cobros') ? [h('button', { className: 'main' + (puede('admin') ? ' claro' : ''), style: puede('admin') ? 'margin-top:12px' : '', on: () => formCuenta() }, 'Anotar una deuda')] : [], botonClientes(), h('div', { className: 'card', style: 'padding:14px 16px;margin-top:16px' }, h('div', { className: 'row' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))), h('small', {}, 'De ' + pesos(facs.reduce((a, d) => a + d.valor, 0)) + ' en facturas, ya abonaron ' + pesos(facs.reduce((a, d) => a + Math.min(d.valor, d.abono || 0), 0)))),
       h('input', { type: 'text', placeholder: 'Buscar por cliente o número', 'aria-label': 'Buscar', value: busca, style: 'margin-top:14px', oninput: e => { busca = e.target.value; pin(); } }), res); }
   if (tab === 'pagos') { const mes = dia(0).slice(0, 7), gs = (E.gastos || []).filter(g => g.fecha.slice(0, 7) === mes), s = semanaDe(semana), sm = cuentas(s), o = { s: semana };
     c.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Pago a los muchachos'), elige('', o, 's', [[0, 'Esta semana'], [1, 'Semana pasada'], [2, 'Hace 2 semanas']], () => { semana = o.s; pintarPanel(); }), h('div', { style: 'height:12px' }),
@@ -312,6 +326,8 @@ function pintarPanel() {
 const historial = () => abrirHoja('Historial de cambios', h('ul', { className: 'li2', style: 'padding:0' }, E.historial.length ? E.historial.map(x => h('li', {}, h('b', {}, x.quien), h('div', { style: 'overflow-wrap:anywhere' }, x.t), h('small', {}, hora(x.ts)))) : h('li', {}, 'Todavía no hay cambios.')));
 function verPiezas(n, s) { const l = E.piezas.filter(p => p.quien === n && iso(domingo(p.ts)) === s).sort((a, b) => b.ts - a.ts);
   abrirHoja('Piezas de ' + n, h('ul', { className: 'li2 piezas', style: 'padding:0' }, l.length ? l.map(p => h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('br'), h('small', {}, pesos(p.valor) + ' · ' + hora(p.ts))), h('button', { className: 'txt', on: () => formPieza(p, s) }, 'Corregir'))) : h('li', {}, 'Sin piezas en esta semana.'))); }
+function cambiarMedida(p) { const g = { med: p.med }, er = error(); abrirHoja('Cambiar medida', h('p', {}, p.prod + '. Toca la medida correcta.'), elige('', g, 'med', medidasDe(p.prod).map(m => [m, m])), er,
+  boton('Guardar', er, async () => { await mandar('corregirPieza', { id: p.id, med: g.med }); $('hoja').close(); })); }
 function formPieza(p, s) { const g = { med: p.med, valor: String(p.valor) }, er = error(); abrirHoja('Corregir pieza', h('p', {}, p.prod + ', registrada por ' + p.quien + '.'), campo('Medida', g, 'med'), campo('Valor', g, 'valor', { a: { inputMode: 'numeric' } }), er,
   boton('Guardar corrección', er, async () => { const v = num(g.valor); er.textContent = !g.med.trim() ? 'Falta la medida.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('corregirPieza', { id: p.id, med: g.med.trim(), valor: v }); verPiezas(p.quien, s); }),
   borrarBoton('Borrar pieza', er, async () => { await mandar('borrarPieza', { id: p.id }); verPiezas(p.quien, s); })); }
