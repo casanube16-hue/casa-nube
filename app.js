@@ -94,20 +94,22 @@ function verFoto(img, clave, datos) {
   return img;
 }
 const mini = (p, clase) => { if (!p.conFoto) { const s = h('span', { className: 'nofoto' }, icono('cama')); return s; }
-  const i = h('img', { alt: 'Foto de ' + p.prod, className: clase || '', src: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' }); i.onclick = () => abrirHoja(p.prod + ' ' + p.med, h('img', { src: i.src, alt: i.alt, style: 'width:100%;border-radius:14px' })); return verFoto(i, p.id, { id: p.id }); };
+  const i = h('img', { alt: 'Foto de ' + p.prod, className: clase || '', src: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' }); i.onclick = () => abrirHoja(p.prod + ' ' + p.med, h('img', { src: i.src, alt: i.alt, style: 'width:100%;border-radius:14px' })); return verFoto(i, p.id.replace(/^([^-]+-[^-]+)-n\d+$/, '$1'), { id: p.id }); };
 const referencia = o => { const i = h('img', { alt: 'Ejemplo de ' + o.prod, style: 'width:100%;border-radius:14px;min-height:120px' }); abrirHoja('Foto de referencia', i); verFoto(i, 'ref' + o.id, { pedido: o.id }); };
 
 const ver = s => { for (const x of ['quien', 'casa', 'form', 'admin']) $('s-' + x).hidden = x !== s; scrollTo(0, 0); };
 async function pintar() { if (!yo || !E) return; if (esTaller()) return pintarTaller(); if (!$('a-cuerpo').contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) return pintarPanel(); }
 
+// Una pieza está en la cuenta abierta hasta que Harvey marque que la pagó.
+const abierta = p => p.ab ?? p.ts >= +domingo();
 // ---------- Pantalla de los muchachos ----------
 async function pintarTaller() {
   const c = (await cola()).filter(x => x.quien === yo), borradas = new Set(c.filter(x => x.accion === 'borrarPieza').map(x => x.datos.id));
-  const porEnviar = c.filter(x => x.accion === 'pieza').map(x => ({ ...x.datos, conFoto: true, espera: true, error: x.error })), ids = new Set(porEnviar.map(p => p.id));
-  const mias = [...porEnviar, ...(E.piezas || []).filter(p => !ids.has(p.id))].filter(p => !borradas.has(p.id) && p.ts >= +domingo()).sort((a, b) => b.ts - a.ts);
-  const suma = mias.reduce((a, p) => a + p.valor, 0), pc = Math.min(100, Math.round(suma / E.meta * 100)), faltan = c.length;
+  const porEnviar = c.filter(x => x.accion === 'pieza').flatMap(x => Array.from({ length: x.datos.cant || 1 }, (_, i) => ({ ...x.datos, id: x.datos.id + (i ? '-n' + (i + 1) : ''), conFoto: true, espera: true, error: x.error }))), ids = new Set(porEnviar.map(p => p.id));
+  const mias = [...porEnviar, ...(E.piezas || []).filter(p => !ids.has(p.id))].filter(p => !borradas.has(p.id) && (p.espera || abierta(p))).sort((a, b) => b.ts - a.ts);
+  const cta = E.cuenta || {}, suma = mias.reduce((a, p) => a + p.valor, 0) + (cta.ajuste || 0), pc = Math.min(100, Math.round(suma / E.meta * 100)), faltan = c.length;
   $('hola').textContent = 'Hola, ' + yo; $('gana').textContent = pesos(suma);
-  $('cuenta').textContent = mias.length + (mias.length === 1 ? ' pieza' : ' piezas') + ' esta semana';
+  $('cuenta').textContent = mias.length + (mias.length === 1 ? ' pieza' : ' piezas') + (cta.ultimo ? ' desde tu último pago, el ' + fecha(iso(new Date(cta.ultimo.ts))) : ' esta semana') + (cta.ajuste ? ' · Ajuste de ' + pesos(cta.ajuste) : '');
   $('barra').style.width = pc + '%'; $('meta').textContent = pc >= 100 ? '¡Meta cumplida!' : 'Vas en el ' + pc + '% de la meta';
   const n = $('net'), cuantas = faltan === 1 ? '1 cambio guardado en este celular' : faltan + ' cambios guardados en este celular', malo = c.find(x => x.error);
   n.hidden = !faltan && red && !!db; n.className = 'net wait';
@@ -130,14 +132,18 @@ async function pintarTaller() {
 const porCliente = l => { const m = new Map(); l.forEach(o => { const k = norm(o.cliente || ''); m.has(k) ? m.get(k).push(o) : m.set(k, [o]); }); return [...m.values()]; };
 const porEntrega = (a, b) => (a.entrega || '9') < (b.entrega || '9') ? -1 : 1;
 
-const VACIO = { foto: '', prod: '', med: '', valor: '', obs: '', pedido: '', otra: false }; let f = { ...VACIO };
+const VACIO = { foto: '', prod: '', med: '', valor: '', obs: '', pedido: '', otra: false, cant: 1 }; let f = { ...VACIO };
 const borrador = () => poner('kv', 'borrador-' + yo, { ...f }).catch(() => {});
 const elegido = () => E.catalogo.find(c => norm(c.n) === norm(f.prod));
 const precio = () => { const c = elegido(), i = c ? c.m.findIndex(m => norm(m) === norm(f.med)) : -1; return i < 0 ? 0 : c.v[i]; };
 function medidas() { const c = elegido(), libre = !c && !!f.prod.trim();
   $('meds').replaceChildren(...(c ? c.m : []).map(m => h('button', { 'aria-pressed': String(f.med === m), on: () => { f.med = m; medidas(); borrador(); } }, m)));
   if (!c && !libre) $('meds').append(h('small', {}, 'Primero elige el producto.'));
-  $('med').hidden = $('manual').hidden = !libre; }
+  $('med').hidden = $('manual').hidden = !libre; cuantos(); }
+// Los somieres se hacen de a varios: una sola foto y la cantidad. Lo demás va de a una pieza, cada una con su foto.
+const esSomier = () => /somm?ier/.test(norm(f.prod)), cant = () => esSomier() ? Math.max(1, Math.min(30, f.cant || 1)) : 1;
+function cuantos() { const v = precio() || num(f.valor), n = cant(); $('cuantos').hidden = !esSomier(); $('n-cant').textContent = n; $('menos').disabled = n < 2; $('mas').disabled = n > 29; $('t-cant').textContent = n > 1 && v ? n + ' × ' + pesos(v) + ' = ' + pesos(n * v) : 'Con una sola foto basta.'; $('guardar').textContent = n > 1 ? 'Guardar los ' + n + ' somieres' : 'Guardar pieza'; }
+for (const [k, d] of [['menos', -1], ['mas', 1]]) $(k).onclick = () => { f.cant = cant() + d; cuantos(); borrador(); };
 // Lo que Harvey le asignó: al tocarlo se llena solo y, al guardar, el pedido queda hecho.
 let pendientes = [];
 function deQuePedido() { $('depedido').hidden = !pendientes.length;
@@ -149,7 +155,7 @@ function llenar() { $('prod').value = f.prod; $('med').value = f.med; $('valor')
 function opciones() { const q = norm($('prod').value), l = E.catalogo.filter(c => norm(c.n).includes(q));
   $('ops').replaceChildren(...l.map(c => h('button', { on: () => { f.prod = c.n; f.med = ''; f.pedido = ''; llenar(); borrador(); } }, c.n))); $('ops').hidden = !l.length || !!elegido(); }
 $('prod').onfocus = opciones; $('prod').oninput = () => { f.prod = $('prod').value; f.med = ''; f.pedido = ''; $('med').value = ''; opciones(); medidas(); deQuePedido(); borrador(); };
-for (const k of ['med', 'valor', 'obs']) $(k).oninput = () => { f[k] = $(k).value; borrador(); };
+for (const k of ['med', 'valor', 'obs']) $(k).oninput = () => { f[k] = $(k).value; cuantos(); borrador(); };
 const comprimir = a => new Promise((ok, no) => { const u = URL.createObjectURL(a), i = new Image();
   i.onload = () => { const k = Math.min(1, 1280 / Math.max(i.width, i.height)), c = h('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .72)); }; i.onerror = () => { URL.revokeObjectURL(u); no(); }; i.src = u; });
 $('foto').onchange = async () => { const a = $('foto').files[0]; if (!a) return; try { f.foto = await comprimir(a); $('err').textContent = ''; fotoVer(); borrador(); } catch (e) { $('err').textContent = 'No se pudo leer esa foto. Intenta con otra.'; } };
@@ -157,7 +163,7 @@ $('guardar').onclick = async () => {
   const valor = precio() || num(f.valor), c = elegido();
   const e = !f.foto ? 'Falta la foto.' : pendientes.length && !f.pedido && !f.otra ? 'Toca arriba cuál de tus pedidos es, u "Otra pieza".' : !f.prod.trim() ? 'Falta el producto.' : !f.med.trim() ? 'Falta la medida.' : c && !precio() ? 'Elige una medida de la lista.' : !valor ? 'Falta el valor.' : '';
   $('err').textContent = e; if (e) return; $('guardar').disabled = true;
-  try { const id = nid(); await poner('fotos', id, f.foto); await encolar('pieza', { id, prod: f.prod.trim(), med: f.med.trim(), pedido: f.pedido, valor, obs: f.obs.trim(), ts: Date.now() });
+  try { const id = nid(); await poner('fotos', id, f.foto); await encolar('pieza', { id, prod: f.prod.trim(), med: f.med.trim(), pedido: f.pedido, cant: cant(), valor, obs: f.obs.trim(), ts: Date.now() });
     f = { ...VACIO }; await borrador(); ver('casa'); await pintar(); sincronizar();
   } catch (x) { $('err').textContent = 'No se pudo guardar en el celular. Revisa si tiene espacio e intenta de nuevo.'; }
   $('guardar').disabled = false; };
@@ -199,7 +205,7 @@ async function pedirCodigo(n, crear = false) {
 async function entrar(n) {
   yo = n; E = await leer('kv', 'estado-' + n);
   const nuevo = !E; if (!E) { try { await api(n, 'estado'); E = await leer('kv', 'estado-' + n); } catch (e) { yo = null; return e.codigo === 'llave' ? pedirCodigo(n) : abrirHoja('Sin conexión', h('p', {}, e.message)); } }
-  f = await leer('kv', 'borrador-' + n) || { ...VACIO }; tab = TABS.filter(t => t[3].includes(E.rol))[0]?.[0]; semana = 0; busca = '';
+  f = await leer('kv', 'borrador-' + n) || { ...VACIO }; tab = TABS.filter(t => t[3].includes(E.rol))[0]?.[0]; busca = '';
   ver(esTaller() ? 'casa' : 'admin'); await pintar(); tutorial(); if (!nuevo || (await cola()).length) sincronizar(); avisar();
 }
 
@@ -212,6 +218,7 @@ const PASOS = [
   { id: 'form-prod', r: ['taller'], ic: 'cama', t: 'Después di qué hiciste', x: 'Toca aquí y escoge de la lista. Abajo tocas la medida.', v: 'form', s: () => $('prod') },
   { id: 'form-listo', r: ['taller'], ic: 'ok', t: 'Y al final toca aquí', x: 'Listo. Ya queda anotada para tu pago.', v: 'form', s: () => $('guardar') },
   { id: 'por-hacer', r: ['taller'], ic: 'lista', s: () => uno('#tareas summary'), t: 'Esto es lo que te toca hacer', x: 'Toca el nombre del cliente y se abre. Cuando termines el trabajo, toca "Registrar".' },
+  { id: 'varios-somieres', r: ['taller'], ic: 'cama', s: () => $('nueva'), t: '¿Hiciste varios somieres?', x: 'Toca aquí y escoge el somier. Con el botón + dices cuántos hiciste. Una sola foto sirve para todos.' },
   { id: 'falta', r: ['taller'], ic: 'compra', s: () => elBoton('Avisar que falta'), t: '¿Falta madera, tela u otra cosa?', x: 'Toca aquí, escoge qué falta y a Harvey le llega.' },
   { id: 'sin-internet', r: ['taller'], ic: 'espera', t: '¿No hay internet? Sigue igual', x: 'Todo queda guardado en tu celular. Cuando vuelva el internet, abre la app y se manda solo.' },
   { id: 'hablar', r: ['admin'], tab: 'resumen', ic: 'mic', s: () => elBoton('Hablar'), t: 'Toca aquí y di lo que necesitas', x: 'Por ejemplo: "Dos combos 3D de 1.40 para Carlos, que los haga Juan". Se llena solo.' },
@@ -226,6 +233,8 @@ const PASOS = [
   { id: 'cobros', r: ['admin', 'cobros'], tab: 'ventas', ic: 'cobro', s: () => uno('.porcli summary'), t: '¿Un cliente te pagó? Toca su nombre', x: 'Se abre lo que debe. Ahí tocas "Registrar pago" y escribes cuánto te dio.' },
   { id: 'clientes', r: ['admin', 'facturas', 'pedidos', 'cobros'], ic: 'perfil', s: () => elBoton('Clientes'), t: 'Aquí están tus clientes', x: 'Los escribes una sola vez. Después salen solos en las facturas y los pedidos.' },
   { id: 'pagos', r: ['admin'], tab: 'pagos', ic: 'cobro', s: () => uno('#a-cuerpo .grupo'), t: 'Aquí ves cuánto pagarle a cada uno', x: 'Toca el nombre para ver más. Abajo anotas tus gastos.' },
+  { id: 'cuenta-abierta', r: ['admin'], tab: 'pagos', ic: 'cobro', s: () => uno('#a-cuerpo .grupo'), t: '¿Ya le pagaste a uno?', x: 'Toca su nombre y luego "Marcar como pagado". Su cuenta vuelve a empezar desde cero.' },
+  { id: 'anteriores', r: ['admin'], tab: 'pagos', ic: 'lista', s: () => elBoton('Ver semanas'), t: '¿Quieres ver algo de antes?', x: 'Toca aquí. Escoges la semana o el mes, y lo comparas con otro.' },
   { id: 'perfiles', r: ['taller', 'admin', 'pedidos', 'facturas', 'cobros'], tab: 'resumen', ic: 'perfil', s: () => esTaller() ? $('cambiar') : $('a-cambiar'), t: '¿Va a entrar otra persona?', x: 'Toca aquí para cambiar. Tu código no se borra.' }];
 let pasos = [], paso = 0, tabAntes = '', vistos = [];
 // Pone la pantalla del paso y devuelve lo que hay que señalar.
@@ -244,7 +253,7 @@ $('t-sig').onclick = () => { if (++paso >= pasos.length || !pintarPaso()) $('tut
 $('tuto').onclose = async () => { const q = yo; cerrarTuto(); scrollTo(0, 0); if (q) await poner('kv', 'tutorial2-' + q, [...new Set([...await leer('kv', 'tutorial2-' + q) || [], ...vistos])]); avisar(); }; $('vertuto').onclick = () => tutorial(true);
 
 // ---------- Panel de Harvey y accesos separados ----------
-let tab = 'resumen', semana = 0, busca = '';
+let tab = 'resumen', busca = '';
 const TABS = [['resumen', 'casa', 'Resumen', ['admin']], ['produccion', 'lista', 'Producción', ['admin', 'pedidos']], ['ventas', 'fac', 'Ventas', ['admin', 'facturas', 'cobros']], ['pagos', 'cobro', 'Pagos y gastos', ['admin']]];
 const LISTOS = ['En stock (terminado)', 'Entregado'], ESTADOS = ['No empezado', 'En Proceso', 'Urgente', ...LISTOS];
 const COLORES = { 'No empezado': '#6B7280', 'En Proceso': '#16A34A', Urgente: '#EA580C', [LISTOS[0]]: '#7C3AED', Entregado: '#2563EB' };
@@ -259,8 +268,7 @@ const saldo = d => d.tipo === 'fac' ? Math.max(0, d.valor - d.abono) : 0;
 const listo = o => LISTOS.includes(o.estado) || o.hecho >= o.cant;
 const puede = (...r) => r.includes(E.rol);
 const semanaDe = n => { const d = domingo(); d.setDate(d.getDate() - 7 * n); return iso(d); };
-const cuentas = s => { const p = E.piezas.filter(x => iso(domingo(x.ts)) === s), pg = (E.pagos || {})[s] || {};
-  return E.taller.map(n => { const m = p.filter(x => x.quien === n), gana = m.reduce((a, x) => a + x.valor, 0); return { n, piezas: m, gana, pagado: pg[n] || 0, debe: Math.max(0, gana - (pg[n] || 0)) }; }); };
+const cuentas = () => E.taller.map(n => { const p = (E.piezas || []).filter(x => x.quien === n && abierta(x)), gana = p.reduce((a, x) => a + x.valor, 0), c = (E.cuentas || []).find(x => x.n === n) || { valor: gana, ajuste: 0 }; return { n, piezas: p, gana, ajuste: c.ajuste, valor: c.valor, debe: Math.max(0, c.valor), ultimo: c.ultimo }; });
 
 const estadoDe = o => listo(o) ? (o.estado === 'Entregado' ? o.estado : LISTOS[0]) : o.hecho && o.estado === 'No empezado' ? 'En Proceso' : o.estado;
 // Un cliente que se abre y se cierra tocándolo. Siempre sale cerrado al entrar a una sección, y se queda abierto mientras se trabaja en él.
@@ -298,12 +306,12 @@ function pintarPanel() {
   $('a-nav').replaceChildren(...mis.map(([k, i, t]) => h('button', { 'aria-current': k === tab ? 'page' : 'false', on: () => irA(k) }, icono(i), t.split(' ')[0])));
   const pend = ps.filter(o => !listo(o)).sort(porEntrega), tarde = pend.filter(o => o.entrega && o.entrega < dia(0)), deben = ds.filter(saldo).sort((a, b) => saldo(b) - saldo(a)), deuda = deben.reduce((a, d) => a + saldo(d), 0);
   if (tab === 'resumen') {
-    const sm = cuentas(semanaDe(0)), cifra = (t, v, s, k) => h('button', { className: 'card cifra', on: () => irA(k) }, h('span', {}, t), h('strong', {}, String(v)), h('small', {}, s));
+    const sm = cuentas(), cifra = (t, v, s, k) => h('button', { className: 'card cifra', on: () => irA(k) }, h('span', {}, t), h('strong', {}, String(v)), h('small', {}, s));
     const d = (E.dias || [])[ayer ? 1 : 0], hizo = d ? d.taller.reduce((a, t) => a + t.piezas, 0) : 0, linea = (t, v) => h('li', { className: 'row' }, h('span', {}, t), h('b', {}, v));
     const vd = { v: ayer }, hoy = d ? [h('h2', { style: 'margin-top:0' }, 'Resumen del día'), elige('', vd, 'v', [[false, 'Hoy'], [true, 'Ayer']], () => { ayer = vd.v; pintarPanel(); }), h('ul', { className: 'card li2', style: 'margin:12px 0 24px' }, linea('Gastaste', pesos(d.gasto)), linea('Te pagaron', pesos(d.entro)), linea('Les pagaste a los muchachos', pesos(d.pagado)),
       h('li', {}, h('div', { className: 'row' }, h('span', {}, 'Los muchachos hicieron'), h('b', {}, piezas(hizo))), ...d.taller.map(t => h('div', { className: 'row' }, h('small', {}, t.n), h('small', {}, piezas(t.piezas) + ' · ' + pesos(t.valor)))))), lineaHora()] : [];
     c.replaceChildren(h('button', { className: 'main', style: 'margin-bottom:22px', on: hablar }, icono('mic'), 'Hablar'), ...hoy, h('div', { className: 'cifras' },
-      cifra('Te deben', pesos(deuda), deben.length + (deben.length === 1 ? ' factura' : ' facturas'), 'ventas'), cifra('Debes pagar', pesos(sm.reduce((a, x) => a + x.debe, 0)), 'esta semana', 'pagos'),
+      cifra('Te deben', pesos(deuda), deben.length + (deben.length === 1 ? ' factura' : ' facturas'), 'ventas'), cifra('Debes pagar', pesos(sm.reduce((a, x) => a + x.debe, 0)), 'a los muchachos', 'pagos'),
       cifra('Por producir', piezas(pend.reduce((a, o) => a + Math.max(0, o.cant - o.hecho), 0)), pend.length + (pend.length === 1 ? ' pedido' : ' pedidos'), 'produccion'), cifra('Atrasados', tarde.length, tarde.length ? 'revísalos hoy' : 'todo a tiempo', 'produccion')),
       ...bloqueCompras(), h('h2', {}, 'Lo que sigue'), ...pend.length ? porCliente(pend.slice(0, 3)).map(g => grupo('s', g[0].cliente, g[0].entrega && g[0].entrega < dia(0) ? pill('Atrasado', 'mal') : pill(g[0].entrega ? fecha(g[0].entrega) : 'Sin fecha', 'esp'), g.map(o => filaPedido(o, true)))) : [lista([], null, 'No hay nada pendiente por producir.')],
       h('h2', {}, 'Quién debe más'), ...deben.length ? porCliente(deben).sort((x, y) => debenDe(y) - debenDe(x)).slice(0, 5).map(l => grupoDocs(l, false)) : [lista([], null, 'Nadie te debe.')], h('button', { className: 'txt', style: 'margin-top:14px', on: historial }, 'Ver historial de cambios'));
@@ -322,21 +330,47 @@ function pintarPanel() {
     pin();
     c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], ...puede('admin', 'cobros') ? [h('button', { className: 'main' + (puede('admin') ? ' claro' : ''), style: puede('admin') ? 'margin-top:12px' : '', on: () => formCuenta() }, 'Anotar una deuda')] : [], botonClientes(), h('div', { className: 'card', style: 'padding:14px 16px;margin-top:16px' }, h('div', { className: 'row' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))), h('small', {}, 'De ' + pesos(facs.reduce((a, d) => a + d.valor, 0)) + ' en facturas, ya abonaron ' + pesos(facs.reduce((a, d) => a + Math.min(d.valor, d.abono || 0), 0)))),
       h('input', { type: 'text', placeholder: 'Buscar por cliente o número', 'aria-label': 'Buscar', value: busca, style: 'margin-top:14px', oninput: e => { busca = e.target.value; pin(); } }), res); }
-  if (tab === 'pagos') { const mes = dia(0).slice(0, 7), gs = (E.gastos || []).filter(g => g.fecha.slice(0, 7) === mes), s = semanaDe(semana), sm = cuentas(s), o = { s: semana };
-    c.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Pago a los muchachos'), elige('', o, 's', [[0, 'Esta semana'], [1, 'Semana pasada'], [2, 'Hace 2 semanas']], () => { semana = o.s; pintarPanel(); }), h('div', { style: 'height:12px' }),
-      ...sm.map(x => grupo('m', x.n, x.debe ? pill('Debes ' + pesos(x.debe), 'mal') : x.gana ? pill('Pagado', 'bien') : pill('Sin piezas', 'esp'), [h('li', {}, h('small', {}, x.piezas.length + (x.piezas.length === 1 ? ' pieza' : ' piezas') + ' · Ganó ' + pesos(x.gana) + (x.pagado ? ' · Pagado ' + pesos(x.pagado) : '')),
-        h('div', { className: 'acc' }, h('button', { on: () => verPiezas(x.n, s) }, 'Ver piezas'), x.debe ? accion('Marcar como pagado', () => mandar('pagar', { quien: x.n, semana: s })) : null, x.pagado ? accion('Deshacer pago', () => mandar('deshacerPago', { quien: x.n, semana: s }), true) : null))])),
+  if (tab === 'pagos') { const mes = dia(0).slice(0, 7), gs = (E.gastos || []).filter(g => g.fecha.slice(0, 7) === mes), sm = cuentas();
+    c.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Pago a los muchachos'), h('p', {}, 'Las piezas se van sumando hasta que marques que pagaste. Ahí empieza una cuenta nueva.'),
+      ...sm.map(x => grupo('m', x.n, x.debe ? pill('Debes ' + pesos(x.debe), 'mal') : x.ultimo ? pill('Pagado', 'bien') : pill('Sin piezas', 'esp'), [h('li', {}, h('b', {}, piezas(x.piezas.length) + (x.piezas.length ? ' desde el ' + fecha(iso(new Date(Math.min(...x.piezas.map(p => p.ts))))) : ' por pagar')),
+        x.ajuste ? h('div', {}, h('small', {}, 'Ajuste de una cuenta ya pagada: ' + pesos(x.ajuste))) : null, x.ultimo ? h('div', {}, h('small', {}, 'Último pago: ' + pesos(x.ultimo.valor) + ', el ' + fecha(iso(new Date(x.ultimo.ts))))) : null,
+        h('div', { className: 'acc' }, x.piezas.length ? h('button', { on: () => verPiezas(x.n) }, 'Ver piezas') : null, x.debe ? h('button', { on: () => pagarA(x) }, 'Marcar como pagado') : null, x.ultimo && !x.piezas.length ? accion('Deshacer pago', () => mandar('deshacerPago', { quien: x.n, id: x.ultimo.id }), true) : null))])),
+      h('button', { className: 'main claro', style: 'margin-top:14px', on: anteriores }, 'Ver semanas o meses anteriores'),
       h('h2', {}, 'Gastos'), h('button', { className: 'main', on: () => formGasto() }, 'Anotar gasto'),
       grupo('g', 'Gastos del mes', pill(pesos(gs.reduce((a, g) => a + g.v, 0)), 'esp'), gs.length ? gs.map(g => h('li', { className: 'row' }, h('div', {}, h('b', {}, g.que), h('br'), h('small', {}, g.tipo + ' · ' + fecha(g.fecha) + ' · ' + pesos(g.v))), accion('Borrar', () => mandar('borrarGasto', { id: g.id }), true, 'txt'))) : [h('li', {}, 'No has anotado gastos este mes.')])); }
 }
 const historial = () => abrirHoja('Historial de cambios', h('ul', { className: 'li2', style: 'padding:0' }, E.historial.length ? E.historial.map(x => h('li', {}, h('b', {}, x.quien), h('div', { style: 'overflow-wrap:anywhere' }, x.t), h('small', {}, hora(x.ts)))) : h('li', {}, 'Todavía no hay cambios.')));
-function verPiezas(n, s) { const l = E.piezas.filter(p => p.quien === n && iso(domingo(p.ts)) === s).sort((a, b) => b.ts - a.ts);
-  abrirHoja('Piezas de ' + n, h('ul', { className: 'li2 piezas', style: 'padding:0' }, l.length ? l.map(p => h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('br'), h('small', {}, pesos(p.valor) + ' · ' + hora(p.ts))), h('button', { className: 'txt', on: () => formPieza(p, s) }, 'Corregir'))) : h('li', {}, 'Sin piezas en esta semana.'))); }
+const filaPieza = (p, vuelve) => h('li', {}, mini(p), h('div', {}, h('b', {}, p.prod + ' ·\u00a0' + p.med), h('br'), h('small', {}, pesos(p.valor) + ' · ' + hora(p.ts))), h('button', { className: 'txt', on: () => formPieza(p, vuelve) }, 'Corregir'));
+function verPiezas(n) { const l = (cuentas().find(c => c.n === n)?.piezas || []).sort((a, b) => b.ts - a.ts);
+  abrirHoja('Piezas de ' + n, h('ul', { className: 'li2 piezas', style: 'padding:0' }, l.length ? l.map(p => filaPieza(p, () => verPiezas(n))) : h('li', {}, 'No hay piezas por pagar.'))); }
+function pagarA(x) { const er = error(); abrirHoja('¿Ya le pagaste a ' + x.n + '?', h('div', { className: 'card', style: 'padding:16px;margin:12px 0' }, h('strong', { style: 'font-size:28px' }, pesos(x.debe)), h('div', {}, piezas(x.piezas.length) + (x.ajuste ? ' y un ajuste de ' + pesos(x.ajuste) : ''))), h('p', {}, 'La cuenta de ' + x.n + ' vuelve a empezar desde cero. Lo que pagaste queda guardado.'), er,
+  boton('Sí, ya le pagué', er, async () => { try { await mandar('pagar', { quien: x.n, ids: x.piezas.map(p => p.id), valor: x.valor }); } catch (e) { mandar('estado').catch(() => {}); throw e; } $('hoja').close(); }), h('button', { className: 'txt', style: 'width:100%;margin-top:8px', on: () => $('hoja').close() }, 'Todavía no')); }
+// Lo ya pasado no sale en la pantalla. Aquí se busca y se compara. "antes" llega con la cuenta de piezas y plata; las piezas se piden solo al abrirlas.
+const nomMes = k => { const [a, m] = k.split('-'); return MESES[m - 1] + ' de ' + a; }, masDias = (k, n) => { const [a, m, d] = k.split('-'); return iso(new Date(a, m - 1, +d + n)); };
+const corta = k => { const [a, m, d] = k.split('-'); return +d + ' de ' + MESES[m - 1].slice(0, 3); };
+const rango = (a, b) => (a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8) : corta(a)) + ' al ' + corta(b);
+function periodos(por) { const v = por === 'mes', ks = Object.keys((E.antes || {})[por] || {}), hoy = v ? dia(0).slice(0, 7) : semanaDe(0), ant = v ? iso(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)).slice(0, 7) : semanaDe(1);
+  return [...new Set([hoy, ant, ...ks])].filter(k => k <= hoy).sort().reverse().map(k => ({ k, t: v ? k === hoy ? 'Este mes' : k === ant ? 'El mes pasado' : nomMes(k) : (k === hoy ? 'Esta semana: ' : k === ant ? 'La semana pasada: ' : '') + rango(k, masDias(k, 6)) + (k.slice(0, 4) === hoy.slice(0, 4) ? '' : ' de ' + k.slice(0, 4)), desde: v ? k + '-01' : k, hasta: v ? k + '-31' : masDias(k, 6) })); }
+const breve = P => P.t.split(':')[0], vista = { por: 'semana', a: '', b: '' };
+function anteriores() { const caja = h('div', {});
+  const pin = () => { const l = periodos(vista.por), hay = k => l.some(x => x.k === k); if (!hay(vista.a)) vista.a = (l[1] || l[0]).k; if (!hay(vista.b)) vista.b = (l.find(x => x.k < vista.a) || l[0]).k;
+    const A = l.find(x => x.k === vista.a), B = l.find(x => x.k === vista.b), dat = (P, n) => (((E.antes || {})[vista.por] || {})[P.k] || {})[n] || [0, 0], tot = P => E.taller.reduce((s, n) => { const v = dat(P, n); return [s[0] + v[0], s[1] + v[1]]; }, [0, 0]), gas = P => (E.gastos || []).filter(g => g.fecha >= P.desde && g.fecha <= P.hasta).reduce((s, g) => s + g.v, 0);
+    const lis = (t, k) => h('label', {}, t, h('select', { onchange: e => { vista[k] = e.target.value; pin(); } }, l.map(x => h('option', { value: x.k, selected: x.k === vista[k] }, x.t))));
+    const max = Math.max(1, ...E.taller.flatMap(n => [dat(A, n)[1], dat(B, n)[1]])), barra = (P, v, m, cl) => h('div', { className: 'comp ' + cl }, h('div', { className: 'row' }, h('small', {}, breve(P)), h('b', {}, pesos(v[1]))), h('div', { className: 'avance' }, h('i', { style: 'width:' + v[1] / m * 100 + '%' })), h('small', {}, piezas(v[0])));
+    const ta = tot(A), tb = tot(B), dif = ta[0] - tb[0], misma = A.k === B.k;
+    caja.replaceChildren(lis('Quiero ver', 'a'), lis('Comparar con', 'b'),
+      h('ul', { className: 'card li2', style: 'margin:16px 0' }, h('li', {}, h('b', {}, 'Todos los muchachos'), barra(A, ta, Math.max(1, ta[1], tb[1]), ''), misma ? null : barra(B, tb, Math.max(1, ta[1], tb[1]), 'dos2'), misma ? null : h('p', { style: 'margin:10px 0 0' }, !dif ? 'Hicieron la misma cantidad de piezas.' : 'Hicieron ' + piezas(Math.abs(dif)) + (dif > 0 ? ' más.' : ' menos.'))),
+        h('li', {}, h('b', {}, 'Tus gastos'), h('div', { className: 'row' }, h('small', {}, breve(A)), h('b', {}, pesos(gas(A)))), misma ? null : h('div', { className: 'row' }, h('small', {}, breve(B)), h('b', {}, pesos(gas(B)))))),
+      ...E.taller.map(n => grupo('c', n, pill(piezas(dat(A, n)[0]), 'esp'), [h('li', {}, barra(A, dat(A, n), max, ''), misma ? null : barra(B, dat(B, n), max, 'dos2'), h('div', { className: 'acc' }, ...(misma ? [A] : [A, B]).filter(P => dat(P, n)[0]).map(P => h('button', { on: () => verViejas(n, { desde: P.desde, hasta: P.hasta }, P.t) }, misma ? 'Ver piezas' : 'Ver piezas, ' + breve(P).toLowerCase()))))])),
+      grupo('h', 'Pagos que ya hiciste', pill(String((E.cerradas || []).length), 'esp'), (E.cerradas || []).length ? E.cerradas.map(g => h('li', {}, h('div', { className: 'row' }, h('b', {}, g.quien), h('b', {}, pesos(g.valor))), h('small', {}, fecha(iso(new Date(g.ts))) + ' · ' + piezas(g.n)), h('div', { className: 'acc' }, h('button', { on: () => verViejas(g.quien, { pago: g.id }, 'Pagadas el ' + fecha(iso(new Date(g.ts)))) }, 'Ver piezas'), accion('Deshacer pago', async () => { await mandar('deshacerPago', { quien: g.quien, id: g.id }); anteriores(); }, true)))) : [h('li', {}, 'Aquí van a salir los pagos que marques.')])); };
+  abrirHoja('Semanas y meses anteriores', elige('', vista, 'por', [['semana', 'Por semanas'], ['mes', 'Por meses']], () => { vista.a = vista.b = ''; pin(); }), caja); pin(); }
+async function verViejas(n, que, t) { const ul = h('ul', { className: 'li2 piezas', style: 'padding:0' }, h('li', {}, 'Buscando…')), abre = () => verViejas(n, que, t); abrirHoja('Piezas de ' + n, h('button', { className: 'txt', style: 'padding-left:0', on: anteriores }, 'Volver'), h('p', {}, t), ul);
+  try { const r = await api(yo, 'piezasDe', { quien: n, ...que }); ul.replaceChildren(...r.piezas.length ? r.piezas.map(p => filaPieza(p, abre)) : [h('li', {}, 'No hay piezas.')]); } catch (e) { ul.replaceChildren(h('li', {}, e instanceof SinRed ? 'Para ver las piezas de antes se necesita internet.' : e.message)); } }
 function cambiarMedida(p) { const g = { med: p.med }, er = error(); abrirHoja('Cambiar medida', h('p', {}, p.prod + '. Toca la medida correcta.'), elige('', g, 'med', medidasDe(p.prod).map(m => [m, m])), er,
   boton('Guardar', er, async () => { await mandar('corregirPieza', { id: p.id, med: g.med }); $('hoja').close(); })); }
-function formPieza(p, s) { const g = { med: p.med, valor: String(p.valor) }, er = error(); abrirHoja('Corregir pieza', h('p', {}, p.prod + ', registrada por ' + p.quien + '.'), campo('Medida', g, 'med'), campo('Valor', g, 'valor', { a: { inputMode: 'numeric' } }), er,
-  boton('Guardar corrección', er, async () => { const v = num(g.valor); er.textContent = !g.med.trim() ? 'Falta la medida.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('corregirPieza', { id: p.id, med: g.med.trim(), valor: v }); verPiezas(p.quien, s); }),
-  borrarBoton('Borrar pieza', er, async () => { await mandar('borrarPieza', { id: p.id }); verPiezas(p.quien, s); })); }
+function formPieza(p, vuelve) { const g = { med: p.med, valor: String(p.valor) }, er = error(); abrirHoja('Corregir pieza', h('p', {}, p.prod + ', registrada por ' + p.quien + '.'), campo('Medida', g, 'med'), campo('Valor', g, 'valor', { a: { inputMode: 'numeric' } }), er,
+  boton('Guardar corrección', er, async () => { const v = num(g.valor); er.textContent = !g.med.trim() ? 'Falta la medida.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('corregirPieza', { id: p.id, med: g.med.trim(), valor: v }); vuelve(); }),
+  borrarBoton('Borrar pieza', er, async () => { await mandar('borrarPieza', { id: p.id }); vuelve(); })); }
 function formGasto(pre) { const id = nid(), g = { que: '', v: '', tipo: 'Material', ...pre }, er = error(); abrirHoja('Nuevo gasto', dijiste(pre), elige('Tipo', g, 'tipo', ['Material', 'Transporte', 'Servicios', 'Otro'].map(t => [t, t])), combo('¿En qué?', g, 'que', () => (E.gastos || []).map(x => x.que), { a: { placeholder: 'Ej: tela, espuma, madera' } }), campo('Valor', g, 'v', { a: { inputMode: 'numeric' } }), er,
   boton('Guardar gasto', er, async () => { const v = num(g.v); er.textContent = !g.que.trim() ? 'Escribe en qué se gastó.' : !v ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('gasto', { id, que: g.que.trim(), tipo: g.tipo, v }); $('hoja').close(); })); }
 
@@ -501,7 +535,8 @@ const DONDE = [ // palabras que lo identifican, qué se contesta, sección y bot
   [/debe|deuda|cobr|abon|me pag/, 'Las deudas se manejan aquí', 'Toca el nombre del cliente, luego "Registrar pago" y escribe cuánto te dio. Para una deuda nueva, toca "Anotar una deuda".', 'ventas', () => uno('.porcli summary') || elBoton('Anotar una deuda')],
   [/gast/, 'Tus gastos se anotan aquí', 'Escribes en qué fue y cuánto.', 'pagos', () => elBoton('Anotar gasto') || elBoton('Agregar gasto')],
   [/compr|falta|material/, 'Lo que hay que comprar está aquí', 'Agregas lo que falta. También sale lo que piden los muchachos.', 'resumen', () => elBoton('Agregar algo por comprar')],
-  [/pag|semana|muchach/, 'El pago de los muchachos está aquí', 'Sale cuánto ganó cada uno. Toca el nombre y, cuando le pagues, lo marcas.', 'pagos', () => uno('#a-cuerpo .grupo')],
+  [/compar|anterior|pasad|meses|antes/, 'Lo de antes está aquí', 'Escoges la semana o el mes, y con cuál lo quieres comparar.', 'pagos', () => elBoton('Ver semanas')],
+  [/pag|semana|muchach/, 'El pago de los muchachos está aquí', 'Sale cuánto ganó cada uno. Toca el nombre y, cuando le pagues, toca "Marcar como pagado".', 'pagos', () => uno('#a-cuerpo .grupo')],
   [/pedid|trabaj|produc|asign|mand/, 'Los trabajos se mandan aquí', 'Escribes qué hay que hacer y escoges quién lo hace. Le sale en su celular.', 'produccion', () => elBoton('Subir pedido')],
   [/hora|resumen|aviso|notific/, 'La hora del resumen se cambia aquí', 'Escoges a qué hora quieres que te llegue cada día.', 'resumen', () => elBoton('Cambiar la hora')],
   [/perfil|cambi|persona|entrar/, 'Para que entre otra persona, toca aquí', 'Tu clave no se borra.', '', () => $('a-cambiar')],
@@ -514,18 +549,19 @@ function responder(texto) {
   if (!pide) return null;
   if (donde) { const d = DONDE.find(d => d[0].test(q)); if (d) return { t: d[1], x: [d[2]], tab: d[3], s: d[4], ver: 'Muéstrame' };
     return { t: 'Te muestro cómo se usa', x: ['La app te va señalando cada botón.'], todo: true, ver: 'Muéstrame' }; }
-  const ay = dice(/ ayer /), sem = dice(/ semana /), mes = dice(/ mes /), D = (E.dias || [])[ay ? 1 : 0], cu = ay ? 'Ayer' : 'Hoy', ps = E.pedidos || [], pend = ps.filter(o => !listo(o)).sort(porEntrega), deben = (E.docs || []).filter(saldo), de = E.taller.find(n => q.includes(' ' + norm(n) + ' '));
+  const ay = dice(/ ayer /), sem = dice(/ semana /), mes = dice(/ mes /), pas = dice(/ (semana|mes) (pasad[ao]|anterior) /), D = (E.dias || [])[ay ? 1 : 0], cu = ay ? 'Ayer' : 'Hoy', ps = E.pedidos || [], pend = ps.filter(o => !listo(o)).sort(porEntrega), deben = (E.docs || []).filter(saldo), de = E.taller.find(n => q.includes(' ' + norm(n) + ' '));
   const linea = o => o.cant + ' × ' + o.prod + (o.med ? ' ' + o.med : '') + ' de ' + o.cliente + (o.resp ? ', lo hace ' + o.resp : '') + (o.entrega ? '. Entrega ' + fecha(o.entrega) : ''), pocos = l => l.length > 6 ? [...l.slice(0, 6), 'Y ' + (l.length - 6) + ' más.'] : l;
-  const hechos = () => { if (sem) { const l = cuentas(semanaDe(0)).filter(c => !de || c.n === de); return l.map(c => c.n + ': ' + piezas((E.piezas || []).filter(p => p.quien === c.n && iso(domingo(p.ts)) === semanaDe(0)).length)); }
+  const hechos = () => { if (sem || mes) { const a = (E.antes || {})[mes ? 'mes' : 'semana'] || {}, m = a[periodos(mes ? 'mes' : 'semana')[pas ? 1 : 0].k] || {}; return E.taller.filter(n => !de || n === de).map(n => n + ': ' + piezas((m[n] || [0])[0]) + ', ' + pesos((m[n] || [0, 0])[1])); }
     const l = (D?.taller || []).filter(t => !de || t.n === de); return l.length ? l.map(t => t.n + ': ' + piezas(t.piezas) + ', ' + pesos(t.valor)) : [(de || 'Los muchachos') + (de ? ' no ha' : ' no han') + ' registrado piezas ' + cu.toLowerCase() + '.']; };
   if (dice(/ (compr\w*|material|madera|tela|espuma|se acab\w+) /) && !dice(/ (gast\w+|pag\w+) /)) { const l = E.compras || []; return { t: l.length ? 'Hay que comprar' : 'No falta nada por comprar', x: pocos(l.map(c => c.que + (c.queda ? ' (' + c.queda.toLowerCase() + ')' : '') + (c.quien === yo ? '' : ', lo pidió ' + c.quien))), tab: 'resumen', s: () => elBoton('Agregar algo por comprar') }; }
-  if (dice(/ (debo|les debo|le debo|pagarle|pagarles|que pagar) /) || dice(/ gano | ganaron | gana /)) { const l = cuentas(semanaDe(0)).filter(c => !de || c.n === de); return { t: 'Esta semana ' + (de ? 'le debes a ' + de : 'les debes a los muchachos') + ' ' + pesos(l.reduce((s, c) => s + c.debe, 0)), x: de ? [] : l.map(c => c.n + ': ' + pesos(c.debe)), tab: 'pagos', s: () => uno('#a-cuerpo .grupo') }; }
+  if ((sem || mes) && (pas || dice(/ (gano|ganaron|gana) /)) && !dice(/ (gaste|gasto|gastos|gastamos|gastado|pagaron|entro) /)) return { t: (pas ? sem ? 'La semana pasada' : 'El mes pasado' : sem ? 'Esta semana' : 'Este mes') + (de ? ' ' + de + ' hizo' : ' los muchachos hicieron'), x: hechos(), tab: 'pagos', s: () => elBoton('Ver semanas') };
+  if (dice(/ (debo|les debo|le debo|pagarle|pagarles|que pagar) /) || dice(/ gano | ganaron | gana /)) { const l = cuentas().filter(c => !de || c.n === de); return { t: (de ? 'Le debes a ' + de : 'Les debes a los muchachos') + ' ' + pesos(l.reduce((s, c) => s + c.debe, 0)), x: de ? [] : l.map(c => c.n + ': ' + pesos(c.debe)), tab: 'pagos', s: () => uno('#a-cuerpo .grupo') }; }
   if (dice(/ (debe|deben|deuda|deudas|cobrar|sin pagar) /)) { const c = misClientes().map(c => c.n).sort((a, b) => b.length - a.length).find(c => q.includes(' ' + norm(c) + ' ')), m = new Map(); for (const d of deben) if (!c || norm(d.cliente) === norm(c)) { const k = norm(d.cliente), v = m.get(k) || { n: d.cliente, v: 0 }; v.v += saldo(d); m.set(k, v); }
     const l = [...m.values()].sort((a, b) => b.v - a.v), s = l.reduce((a, b) => a + b.v, 0); return { t: c ? s ? c + ' te debe ' + pesos(s) : c + ' no te debe nada' : s ? 'Te deben ' + pesos(s) : 'Nadie te debe', x: c ? [] : pocos(l.map(d => d.n + ': ' + pesos(d.v))), tab: 'ventas', s: () => uno('.porcli summary') }; }
   if (dice(/ (atrasad\w+|tarde|vencid\w+) /)) { const l = pend.filter(o => o.entrega && o.entrega < dia(0)); return { t: l.length ? 'Hay ' + l.length + (l.length === 1 ? ' atrasado' : ' atrasados') : 'Todo va a tiempo', x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('.porcli summary') }; }
   if (dice(/ (pendient\w+|producir|por hacer|sigue|pedidos?|trabajos?|falta|faltan|entreg\w+|haciendo|para manana|para hoy|tiene) /)) { const ma = dice(/ manana /), hoy = dice(/ hoy /), l = pend.filter(o => (!de || o.resp === de) && (!ma || o.entrega === dia(1)) && (!hoy || o.entrega === dia(0))); return { t: l.length ? 'Falta' + (l.length === 1 ? '' : 'n') + ' ' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + (ma ? ' para mañana' : hoy ? ' para hoy' : '') : 'No hay trabajos pendientes' + (ma ? ' para mañana' : hoy ? ' para hoy' : ''), x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('.porcli summary') }; }
-  if (dice(/ (gaste|gasto|gastos|gastamos|gastado) /) && !dice(/ (pagaron|hicieron) /)) { const m = dia(0).slice(0, 7), ini = semanaDe(0), l = (E.gastos || []).filter(g => mes ? g.fecha.startsWith(m) : sem ? g.fecha >= ini : g.fecha === dia(ay ? -1 : 0)); return { t: (mes ? 'Este mes' : sem ? 'Esta semana' : cu) + ' gastaste ' + pesos(l.reduce((s, g) => s + g.v, 0)), x: pocos(l.map(g => g.que + ': ' + pesos(g.v))), tab: 'pagos' }; }
-  if (dice(/ (hicieron|hizo|hecho|hicimos|registr\w+|terminaron|termino|piezas) /) && !dice(/ (resumen|gast\w+) /)) return { t: (sem ? 'Esta semana' : cu) + (de ? ' ' + de + ' hizo' : ' los muchachos hicieron'), x: hechos(), tab: 'resumen', s: () => uno('#a-cuerpo ul') };
+  if (dice(/ (gaste|gasto|gastos|gastamos|gastado) /) && !dice(/ (pagaron|hicieron) /)) { const P = mes || sem ? periodos(mes ? 'mes' : 'semana')[pas ? 1 : 0] : null, l = (E.gastos || []).filter(g => P ? g.fecha >= P.desde && g.fecha <= P.hasta : g.fecha === dia(ay ? -1 : 0)); return { t: (pas ? mes ? 'El mes pasado' : 'La semana pasada' : mes ? 'Este mes' : sem ? 'Esta semana' : cu) + ' gastaste ' + pesos(l.reduce((s, g) => s + g.v, 0)), x: pocos(l.map(g => g.que + ': ' + pesos(g.v))), tab: 'pagos' }; }
+  if (dice(/ (hicieron|hizo|hecho|hicimos|registr\w+|terminaron|termino|piezas) /) && !dice(/ (resumen|gast\w+) /)) return { t: (sem ? 'Esta semana' : mes ? 'Este mes' : cu) + (de ? ' ' + de + ' hizo' : ' los muchachos hicieron'), x: hechos(), tab: 'resumen', s: () => uno('#a-cuerpo ul') };
   if (dice(/ (pagaron|pago|entro|abonaron|recibi) /) && !dice(/ (resumen|gast\w+) /)) return D ? { t: cu + ' te pagaron ' + pesos(D.entro), x: D.pagado ? ['Y les pagaste a los muchachos ' + pesos(D.pagado) + '.'] : [], tab: 'resumen', s: () => uno('#a-cuerpo ul') } : null;
   if (dice(/ (resumen|resumeme|como (voy|vamos|va|van)|que paso|mis cuentas|el dia|hoy|ayer) /) && D) return { t: 'Resumen de ' + cu.toLowerCase(), x: ['Gastaste ' + pesos(D.gasto) + '.', 'Te pagaron ' + pesos(D.entro) + '.', 'Les pagaste a los muchachos ' + pesos(D.pagado) + '.', ...hechos()], tab: 'resumen', s: () => uno('#a-cuerpo ul') };
   return { t: 'Esa no la sé contestar', x: ['Sé de tus gastos, tus pagos, quién te debe, los trabajos, las compras y dónde está cada cosa en la app.'], no: true };
