@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra sin internet. Los datos no pasan por aquí.
-const CAJA = 'casa-nube-25', ARCHIVOS = ['./', 'app.js?v=25', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
+const CAJA = 'casa-nube-26', ARCHIVOS = ['./', 'app.js?v=26', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CAJA).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('casa-nube') && k !== CAJA).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 const guardar = (q, r) => { if (r.ok || r.type === 'opaque') { const c = r.clone(); caches.open(CAJA).then(x => x.put(q, c)); } return r; };
