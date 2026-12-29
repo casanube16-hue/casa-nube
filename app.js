@@ -121,9 +121,10 @@ async function pintarTaller() {
   const ts = (E.pedidos || []).map(o => ({ ...o, hecho: o.hecho + porEnviar.filter(p => p.pedido === o.id && !(E.piezas || []).some(x => x.id === p.id)).length })).filter(o => o.hecho < o.cant).sort(porEntrega);
   $('compras').replaceChildren(...bloqueCompras());
   pendientes = ts; $('porhacer').hidden = !ts.length;
-  $('tareas').replaceChildren(...porCliente(ts).flatMap(g => [g[0].cliente ? h('li', { className: 'cli' }, g[0].cliente) : '', ...g.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
+  $('n-lista').textContent = piezas(mias.length);
+  $('tareas').replaceChildren(...porCliente(ts).map(g => grupo('t', g[0].cliente, pill(g.length + (g.length === 1 ? ' trabajo' : ' trabajos'), 'esp'), g.map(o => h('li', { className: 'row' }, h('div', {}, h('b', {}, o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('br'), h('small', {}, o.hecho + ' de ' + o.cant + ' hechas · Entrega ' + fecha(o.entrega)),
     o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas && 'Tela: ' + o.telas, o.detalles].filter(Boolean).join(' · '))) : null, o.conFoto ? h('button', { className: 'txt', on: () => referencia(o) }, 'Ver foto de ejemplo') : null),
-    h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar')))]));
+    h('button', { style: 'font-weight:600', on: () => { f = { ...VACIO }; ver('form'); tomarPedido(o); } }, 'Registrar'))))));
 }
 // Un grupo por cliente. Va primero el que tenga la entrega más cercana.
 const porCliente = l => { const m = new Map(); l.forEach(o => { const k = norm(o.cliente || ''); m.has(k) ? m.get(k).push(o) : m.set(k, [o]); }); return [...m.values()]; };
@@ -161,7 +162,7 @@ $('guardar').onclick = async () => {
   } catch (x) { $('err').textContent = 'No se pudo guardar en el celular. Revisa si tiene espacio e intenta de nuevo.'; }
   $('guardar').disabled = false; };
 $('nueva').onclick = () => { ver('form'); llenar(); }; $('volver').onclick = () => { ver('casa'); pintar(); };
-$('cambiar').onclick = $('a-cambiar').onclick = () => { yo = null; E = null; elegir(false); };
+$('cambiar').onclick = $('a-cambiar').onclick = () => { cerrarTodo(); $('semana').open = false; yo = null; E = null; elegir(false); };
 
 // ---------- Perfiles ----------
 const OTROS = { Harvey: ['casa', 'Harvey'], Pedidos: ['lista', 'Pedidos'], Facturas: ['fac', 'Facturas'], Cobros: ['cobro', 'Cuentas por cobrar'] };
@@ -204,13 +205,13 @@ async function entrar(n) {
 
 // ---------- Tutorial. Para anunciar algo nuevo, agrega un paso con un id que no exista. ----------
 // Cada paso señala el botón de verdad: s lo busca, y t dice en qué sección está. Si ahora no sale en la pantalla, el paso se deja para cuando salga.
-const elBoton = t => [...document.querySelectorAll('button')].find(b => b.offsetParent && b.textContent.trim().startsWith(t)), uno = q => { const e = document.querySelector(q); return e?.offsetParent ? e : null; };
+const elBoton = t => [...document.querySelectorAll('button')].find(b => b.offsetParent && !b.closest('details:not([open])') && b.textContent.trim().startsWith(t)), uno = q => { const e = document.querySelector(q); return e?.offsetParent ? e : null; };
 const PASOS = [
   { id: 'registrar', r: ['taller'], ic: 'cam', s: () => $('nueva'), t: 'Cuando termines una pieza, toca aquí', x: 'Le tomas la foto y dices qué hiciste.' },
   { id: 'form-foto', r: ['taller'], ic: 'cam', t: 'Primero la foto', x: 'Toca aquí y se abre la cámara.', v: 'form', s: () => uno('.foto') },
   { id: 'form-prod', r: ['taller'], ic: 'cama', t: 'Después di qué hiciste', x: 'Toca aquí y escoge de la lista. Abajo tocas la medida.', v: 'form', s: () => $('prod') },
   { id: 'form-listo', r: ['taller'], ic: 'ok', t: 'Y al final toca aquí', x: 'Listo. Ya queda anotada para tu pago.', v: 'form', s: () => $('guardar') },
-  { id: 'por-hacer', r: ['taller'], ic: 'lista', s: () => uno('#tareas li'), t: 'Esto es lo que te toca hacer', x: 'Cuando lo termines, toca "Registrar" y tómale la foto.' },
+  { id: 'por-hacer', r: ['taller'], ic: 'lista', s: () => uno('#tareas summary'), t: 'Esto es lo que te toca hacer', x: 'Toca el nombre del cliente y se abre. Cuando termines el trabajo, toca "Registrar".' },
   { id: 'falta', r: ['taller'], ic: 'compra', s: () => elBoton('Avisar que falta'), t: '¿Falta madera, tela u otra cosa?', x: 'Toca aquí, escoge qué falta y a Harvey le llega.' },
   { id: 'sin-internet', r: ['taller'], ic: 'espera', t: '¿No hay internet? Sigue igual', x: 'Todo queda guardado en tu celular. Cuando vuelva el internet, abre la app y se manda solo.' },
   { id: 'hablar', r: ['admin'], tab: 'resumen', ic: 'mic', s: () => elBoton('Hablar'), t: 'Toca aquí y di lo que necesitas', x: 'Por ejemplo: "Dos combos 3D de 1.40 para Carlos, que los haga Juan". Se llena solo.' },
@@ -218,12 +219,13 @@ const PASOS = [
   { id: 'resumen-dia', r: ['admin'], tab: 'resumen', ic: 'casa', s: () => uno('#a-cuerpo ul'), t: 'Así va tu día', x: 'Lo que gastaste, lo que te pagaron y lo que hicieron los muchachos.' },
   { id: 'hora', r: ['admin'], tab: 'resumen', ic: 'camp', s: () => elBoton('Cambiar la hora'), t: 'Todos los días te llega el resumen', x: 'Te suena el celular a las 7 de la noche. Toca aquí si quieres otra hora.' },
   { id: 'adm-panel', r: ['admin'], tab: 'resumen', ic: 'casa', s: () => uno('.cifras'), t: 'Así van tus cuentas', x: 'Quién te debe, cuánto debes y qué falta por hacer. Toca un cuadro para ver más.' },
-  { id: 'compras', r: ['admin'], tab: 'resumen', ic: 'compra', s: () => elBoton('Agregar a la lista'), t: '¿Hay que comprar algo? Toca aquí', x: 'Abajo también sale lo que piden los muchachos. Cuando lo compres, toca "Ya lo compré".' },
+  { id: 'compras', r: ['admin'], tab: 'resumen', ic: 'compra', s: () => elBoton('Agregar algo por comprar'), t: '¿Hay que comprar algo? Toca aquí', x: 'Abajo también sale lo que piden los muchachos. Cuando lo compres, toca "Ya lo compré".' },
   { id: 'adm-pedido', r: ['admin', 'pedidos'], tab: 'produccion', ic: 'lista', s: () => elBoton('Subir pedido'), t: 'Aquí mandas un trabajo', x: 'Escribes qué hay que hacer y escoges quién lo hace. Le sale en su celular.' },
+  { id: 'abrir-cliente', r: ['admin', 'pedidos'], tab: 'produccion', ic: 'lista', s: () => uno('.porcli summary'), t: 'Toca un cliente para ver lo suyo', x: 'Todos salen cerrados. Lo tocas y se abre. Lo tocas otra vez y se cierra.' },
   { id: 'adm-venta', r: ['admin', 'facturas'], tab: 'ventas', ic: 'fac', s: () => elBoton('Nueva cotización'), t: 'Aquí haces una factura', x: 'Escoges el cliente y pones el precio. Lo demás sale solo. Después la mandas por WhatsApp.' },
-  { id: 'cobros', r: ['admin', 'cobros'], tab: 'ventas', ic: 'cobro', s: () => elBoton('Registrar pago'), t: '¿Un cliente te pagó? Toca aquí', x: 'Busca al cliente, toca "Registrar pago" y escribe cuánto te dio.' },
+  { id: 'cobros', r: ['admin', 'cobros'], tab: 'ventas', ic: 'cobro', s: () => uno('.porcli summary'), t: '¿Un cliente te pagó? Toca su nombre', x: 'Se abre lo que debe. Ahí tocas "Registrar pago" y escribes cuánto te dio.' },
   { id: 'clientes', r: ['admin', 'facturas', 'pedidos', 'cobros'], ic: 'perfil', s: () => elBoton('Clientes'), t: 'Aquí están tus clientes', x: 'Los escribes una sola vez. Después salen solos en las facturas y los pedidos.' },
-  { id: 'pagos', r: ['admin'], tab: 'pagos', ic: 'cobro', s: () => uno('#a-cuerpo ul'), t: 'Aquí ves cuánto pagarle a cada uno', x: 'Más abajo anotas tus gastos.' },
+  { id: 'pagos', r: ['admin'], tab: 'pagos', ic: 'cobro', s: () => uno('#a-cuerpo .grupo'), t: 'Aquí ves cuánto pagarle a cada uno', x: 'Toca el nombre para ver más. Abajo anotas tus gastos.' },
   { id: 'perfiles', r: ['taller', 'admin', 'pedidos', 'facturas', 'cobros'], tab: 'resumen', ic: 'perfil', s: () => esTaller() ? $('cambiar') : $('a-cambiar'), t: '¿Va a entrar otra persona?', x: 'Toca aquí para cambiar. Tu código no se borra.' }];
 let pasos = [], paso = 0, tabAntes = '', vistos = [];
 // Pone la pantalla del paso y devuelve lo que hay que señalar.
@@ -252,7 +254,7 @@ const punto = c => h('i', { className: 'punto', style: 'background:' + c, 'aria-
 let quien = '', enEstado = '', ayer = false;
 const pill = (t, c) => h('span', { className: 'pill ' + c }, t);
 const pillEstado = e => h('span', { className: 'pill est', style: '--c:' + colorDe(e) }, nomEstado(e));
-const irA = t => { tab = t; busca = quien = enEstado = ''; pintarPanel(); scrollTo(0, 0); };
+const irA = t => { cerrarTodo(); tab = t; busca = quien = enEstado = ''; pintarPanel(); scrollTo(0, 0); };
 const saldo = d => d.tipo === 'fac' ? Math.max(0, d.valor - d.abono) : 0;
 const listo = o => LISTOS.includes(o.estado) || o.hecho >= o.cant;
 const puede = (...r) => r.includes(E.rol);
@@ -261,8 +263,8 @@ const cuentas = s => { const p = E.piezas.filter(x => iso(domingo(x.ts)) === s),
   return E.taller.map(n => { const m = p.filter(x => x.quien === n), gana = m.reduce((a, x) => a + x.valor, 0); return { n, piezas: m, gana, pagado: pg[n] || 0, debe: Math.max(0, gana - (pg[n] || 0)) }; }); };
 
 const estadoDe = o => listo(o) ? (o.estado === 'Entregado' ? o.estado : LISTOS[0]) : o.hecho && o.estado === 'No empezado' ? 'En Proceso' : o.estado;
-// Un cliente que se abre y se cierra tocándolo. Se acuerda de cómo quedó mientras la app esté abierta.
-const plegado = {};
+// Un cliente que se abre y se cierra tocándolo. Siempre sale cerrado al entrar a una sección, y se queda abierto mientras se trabaja en él.
+const plegado = {}, cerrarTodo = () => Object.keys(plegado).forEach(k => delete plegado[k]);
 const grupo = (t, n, marca, filas, abierto, fijo) => { const k = t + norm(n || ''), d = h('details', { className: 'card grupo', open: fijo || (plegado[k] ?? abierto) }, h('summary', {}, h('span', { className: 'cli' }, n || 'Sin cliente'), marca), h('ul', { className: 'li2' }, filas)); d.querySelector('summary').onclick = () => { if (!fijo) plegado[k] = !d.open; }; return d; };
 // Asignar con un toque: al muchacho solo le sale por hacer lo que tenga su nombre.
 const asignar = (o, n) => mandar('pedido', { ...o, resp: n });
@@ -272,7 +274,7 @@ const filaPedido = (o, solo) => { const l = listo(o), tarde = !l && o.entrega &&
     solo === true ? null : h('div', { className: 'que' }, o.cant + ' × ' + o.prod + (o.med ? ' ·\u00a0' + o.med : '')), h('small', {}, l ? o.resp || 'Sin asignar' : (o.resp ? 'Lo hace ' + o.resp + ' · ' : '') + 'Entrega ' + fecha(o.entrega)), o.telas || o.detalles ? h('div', {}, h('small', {}, [o.telas, o.detalles].filter(Boolean).join(' · '))) : null,
     h('div', { className: 'avance' }, h('i', { style: 'width:' + Math.min(100, (l ? 1 : o.hecho / o.cant) * 100) + '%' })), h('div', { className: 'row' }, h('small', {}, o.hecho + ' de ' + o.cant + ' registradas'), h('button', { className: 'txt', on: () => cambiarEstado(o) }, 'Estado')),
     l || o.resp ? null : h('div', { className: 'asigna' }, h('b', {}, '¿Quién lo hace?'), h('div', { className: 'acc' }, ...E.taller.map(n => accion(n, () => asignar(o, n))))),
-    h('div', { className: 'acc' }, h('button', { on: () => formPedido(o) }, 'Editar'), l || !o.resp ? null : h('button', { on: () => cambiarQuien(o) }, 'Cambiar quién lo hace'), puede('admin') ? h('button', { on: () => formDoc({ tipo: 'fac', cliente: o.cliente, producir: false, dePedido: true, items: [{ prod: o.prod, med: o.med, c: String(o.cant), v: '', t: '' }] }) }, 'Facturar') : null)); };
+    h('div', { className: 'acc' }, h('button', { on: () => formPedido(o) }, 'Editar pedido'), l || !o.resp ? null : h('button', { on: () => cambiarQuien(o) }, 'Cambiar quién lo hace'), puede('admin') ? h('button', { on: () => formDoc({ tipo: 'fac', cliente: o.cliente, producir: false, dePedido: true, items: [{ prod: o.prod, med: o.med, c: String(o.cant), v: '', t: '' }] }) }, 'Facturar') : null)); };
 function cambiarEstado(o) { const f = { estado: o.estado }, er = error();
   abrirHoja('Estado del pedido', h('p', {}, o.cant + ' × ' + o.prod + ' ' + o.med + ' de ' + o.cliente), eligeEstado('', f), er, boton('Guardar estado', er, async () => { await mandar('pedido', { ...o, estado: f.estado }); $('hoja').close(); })); }
 const nombreDoc = d => (d.tipo === 'cot' ? 'Cotización' : d.manual ? 'Cuenta' : 'Factura') + (d.num ? ' ' + d.num : '');
@@ -285,7 +287,7 @@ const ficha = (n, enPedidos) => { const c = n && elCliente(n), ve = puede('admin
   const datos = [c.tel && 'Tel. ' + c.tel, c.nit && 'NIT ' + c.nit, c.ciudad, c.dir].filter(Boolean).join(' · ');
   return [h('li', { className: 'ficha' }, ve ? h('small', {}, datos || 'Todavía no tiene teléfono ni dirección guardados.') : null, h('div', { className: 'acc' }, h('button', { on: () => formDoc({ cliente: c.n }) }, 'Vender'), ve ? h('button', { on: () => formCliente(c) }, 'Sus datos') : null))]; };
 const debenDe = l => l.reduce((a, d) => a + saldo(d), 0);
-const grupoDocs = (l, fijo) => { const d = debenDe(l); return grupo('d', l[0].cliente, d ? pill('Debe ' + pesos(d), 'mal') : l[0].tipo === 'cot' ? pill('Cotización', 'esp') : pill('Al día', 'bien'), [...ficha(l[0].cliente), ...l.map(x => filaDoc(x, true))], fijo, fijo); };
+const grupoDocs = (l, abre) => { const d = debenDe(l); return grupo('d', l[0].cliente, d ? pill('Debe ' + pesos(d), 'mal') : l[0].tipo === 'cot' ? pill('Cotización', 'esp') : pill('Al día', 'bien'), [...ficha(l[0].cliente), ...l.map(x => filaDoc(x, true))], abre); };
 const piezas = n => n + (n === 1 ? ' pieza' : ' piezas');
 const lista = (l, fila, vacio) => h('ul', { className: 'card li2' }, l.length ? l.map(fila) : h('li', {}, vacio));
 
@@ -303,30 +305,29 @@ function pintarPanel() {
     c.replaceChildren(h('button', { className: 'main', style: 'margin-bottom:22px', on: hablar }, icono('mic'), 'Hablar'), ...hoy, h('div', { className: 'cifras' },
       cifra('Te deben', pesos(deuda), deben.length + (deben.length === 1 ? ' factura' : ' facturas'), 'ventas'), cifra('Debes pagar', pesos(sm.reduce((a, x) => a + x.debe, 0)), 'esta semana', 'pagos'),
       cifra('Por producir', piezas(pend.reduce((a, o) => a + Math.max(0, o.cant - o.hecho), 0)), pend.length + (pend.length === 1 ? ' pedido' : ' pedidos'), 'produccion'), cifra('Atrasados', tarde.length, tarde.length ? 'revísalos hoy' : 'todo a tiempo', 'produccion')),
-      ...bloqueCompras(), h('h2', {}, 'Lo que sigue'), lista(pend.slice(0, 3), filaPedido, 'No hay nada pendiente por producir.'),
+      ...bloqueCompras(), h('h2', {}, 'Lo que sigue'), ...pend.length ? porCliente(pend.slice(0, 3)).map(g => grupo('s', g[0].cliente, g[0].entrega && g[0].entrega < dia(0) ? pill('Atrasado', 'mal') : pill(g[0].entrega ? fecha(g[0].entrega) : 'Sin fecha', 'esp'), g.map(o => filaPedido(o, true)))) : [lista([], null, 'No hay nada pendiente por producir.')],
       h('h2', {}, 'Quién debe más'), ...deben.length ? porCliente(deben).sort((x, y) => debenDe(y) - debenDe(x)).slice(0, 5).map(l => grupoDocs(l, false)) : [lista([], null, 'Nadie te debe.')], h('button', { className: 'txt', style: 'margin-top:14px', on: historial }, 'Ver historial de cambios'));
   }
-  if (tab === 'produccion') { const res = h('div'), chips = h('div', { className: 'chips fil', role: 'group', 'aria-label': 'Ver por estado' }), orden = (E.ordenCli || []).map(norm), puesto = g => { const x = orden.indexOf(norm(g[0].cliente)); return (g.some(o => !listo(o)) ? 0 : 1e4) + (x < 0 ? 5e3 : x); };
+  if (tab === 'produccion') { const res = h('div', { className: 'porcli' }), chips = h('div', { className: 'chips fil', role: 'group', 'aria-label': 'Ver por estado' }), orden = (E.ordenCli || []).map(norm), puesto = g => { const x = orden.indexOf(norm(g[0].cliente)); return (g.some(o => !listo(o)) ? 0 : 1e4) + (x < 0 ? 5e3 : x); };
     const pin = () => { const q = norm(busca), b = ps.filter(o => (!q || norm([o.cliente, o.prod, o.med, o.telas, o.detalles, o.resp].join(' ')).includes(q)) && (!quien || (quien === '-' ? !o.resp : o.resp === quien))), v = b.filter(o => !enEstado || estadoDe(o) === enEstado), filtra = !!(q || quien || enEstado);
       chips.replaceChildren(...estados().map(([e, n]) => h('button', { type: 'button', 'aria-pressed': String(enEstado === e), on: () => { enEstado = enEstado === e ? '' : e; pin(); } }, punto(colorDe(e)), n, h('b', {}, String(b.filter(o => estadoDe(o) === e).length)))));
       const gs = porCliente([...v.filter(o => !listo(o)).sort(porEntrega), ...v.filter(listo).reverse()]).sort((x, y) => puesto(x) - puesto(y));
-      res.replaceChildren(h('h2', {}, 'Pedidos por cliente'), ...gs.length ? gs.map(g => { const n = g.filter(o => !listo(o)).length; return grupo('p', g[0].cliente, n ? pill(n + ' por entregar', 'esp') : pill('Todo listo', 'bien'), [...ficha(g[0].cliente, true), ...g.map(o => filaPedido(o, true))], filtra || n > 0, filtra); }) : [lista([], null, filtra ? 'Nada con esa búsqueda.' : 'Todavía no hay pedidos.')]); };
+      res.replaceChildren(h('h2', {}, 'Pedidos por cliente'), ...gs.length ? gs.map(g => { const n = g.filter(o => !listo(o)).length; return grupo('p', g[0].cliente, filtra ? pill(g.length + (g.length === 1 ? ' pedido' : ' pedidos'), 'esp') : n ? pill(n + ' por entregar', 'esp') : pill('Todo listo', 'bien'), [...ficha(g[0].cliente, true), ...g.map(o => filaPedido(o, true))], filtra && gs.length === 1); }) : [lista([], null, filtra ? 'Nada con esa búsqueda.' : 'Todavía no hay pedidos.')]); };
     pin();
     c.replaceChildren(h('button', { className: 'main', on: () => formPedido() }, 'Subir pedido'), botonClientes(), h('input', { type: 'text', placeholder: 'Buscar cliente, producto o tela', 'aria-label': 'Buscar', value: busca, style: 'margin-top:16px', oninput: e => { busca = e.target.value; pin(); } }),
-      h('select', { 'aria-label': 'Quién lo hace', style: 'margin:10px 0', onchange: e => { quien = e.target.value; pin(); } }, [['', 'Todos los muchachos'], ...E.taller.map(n => [n, n]), ['-', 'Sin asignar']].map(([v, x]) => h('option', { value: v, selected: quien === v }, x))), chips, res); }
-  if (tab === 'ventas') { const facs = ds.filter(d => d.tipo === 'fac'), res = h('div'), pin = () => { const q = norm(busca), v = ds.filter(d => !q || norm(d.cliente + ' ' + d.num).includes(q)), peso = d => saldo(d) ? 0 : d.tipo === 'cot' ? 1 : 2;
+      grupo('f', 'Ver por estado', null, [h('li', {}, h('select', { 'aria-label': 'Quién lo hace', style: 'margin:0 0 12px', onchange: e => { quien = e.target.value; pin(); } }, [['', 'Todos los muchachos'], ...E.taller.map(n => [n, n]), ['-', 'Sin asignar']].map(([v, x]) => h('option', { value: v, selected: quien === v }, x))), chips)], !!(quien || enEstado)), res); }
+  if (tab === 'ventas') { const facs = ds.filter(d => d.tipo === 'fac'), res = h('div', { className: 'porcli' }), pin = () => { const q = norm(busca), v = ds.filter(d => !q || norm(d.cliente + ' ' + d.num).includes(q)), peso = d => saldo(d) ? 0 : d.tipo === 'cot' ? 1 : 2;
       const gs = porCliente([...v].sort((x, y) => peso(x) - peso(y))).sort((x, y) => debenDe(y) - debenDe(x) || peso(x[0]) - peso(y[0]));
-      res.replaceChildren(...gs.length ? [h('h2', {}, puede('cobros') ? 'Cuentas por cliente' : 'Ventas por cliente'), ...gs.map(l => grupoDocs(l, !!q))] : [h('p', {}, q ? 'No hay nada con ese nombre.' : 'Todavía no hay ventas.')]); };
+      res.replaceChildren(...gs.length ? [h('h2', {}, puede('cobros') ? 'Cuentas por cliente' : 'Ventas por cliente'), ...gs.map(l => grupoDocs(l, !!q && gs.length === 1))] : [h('p', {}, q ? 'No hay nada con ese nombre.' : 'Todavía no hay ventas.')]); };
     pin();
     c.replaceChildren(...puede('admin', 'facturas') ? [h('button', { className: 'main', on: () => formDoc() }, 'Nueva cotización o factura')] : [], ...puede('admin', 'cobros') ? [h('button', { className: 'main' + (puede('admin') ? ' claro' : ''), style: puede('admin') ? 'margin-top:12px' : '', on: () => formCuenta() }, 'Anotar una deuda')] : [], botonClientes(), h('div', { className: 'card', style: 'padding:14px 16px;margin-top:16px' }, h('div', { className: 'row' }, h('span', {}, 'Total que deben'), h('strong', { style: 'font-size:22px' }, pesos(deuda))), h('small', {}, 'De ' + pesos(facs.reduce((a, d) => a + d.valor, 0)) + ' en facturas, ya abonaron ' + pesos(facs.reduce((a, d) => a + Math.min(d.valor, d.abono || 0), 0)))),
       h('input', { type: 'text', placeholder: 'Buscar por cliente o número', 'aria-label': 'Buscar', value: busca, style: 'margin-top:14px', oninput: e => { busca = e.target.value; pin(); } }), res); }
   if (tab === 'pagos') { const mes = dia(0).slice(0, 7), gs = (E.gastos || []).filter(g => g.fecha.slice(0, 7) === mes), s = semanaDe(semana), sm = cuentas(s), o = { s: semana };
     c.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Pago a los muchachos'), elige('', o, 's', [[0, 'Esta semana'], [1, 'Semana pasada'], [2, 'Hace 2 semanas']], () => { semana = o.s; pintarPanel(); }), h('div', { style: 'height:12px' }),
-      lista(sm, x => h('li', {}, h('div', { className: 'row' }, h('b', {}, x.n), x.debe ? pill('Debes ' + pesos(x.debe), 'mal') : x.gana ? pill('Pagado', 'bien') : pill('Sin piezas', 'esp')),
-        h('small', {}, x.piezas.length + (x.piezas.length === 1 ? ' pieza' : ' piezas') + ' · Ganó ' + pesos(x.gana) + (x.pagado ? ' · Pagado ' + pesos(x.pagado) : '')),
-        h('div', { className: 'acc' }, h('button', { on: () => verPiezas(x.n, s) }, 'Ver piezas'), x.debe ? accion('Marcar como pagado', () => mandar('pagar', { quien: x.n, semana: s })) : null, x.pagado ? accion('Deshacer pago', () => mandar('deshacerPago', { quien: x.n, semana: s }), true) : null))),
-      h('div', { className: 'row', style: 'margin-top:22px' }, h('h2', { style: 'margin:0' }, 'Gastos del mes'), h('b', {}, pesos(gs.reduce((a, g) => a + g.v, 0)))), h('button', { className: 'main', style: 'margin:12px 0', on: () => formGasto() }, 'Anotar gasto'),
-      lista(gs, g => h('li', { className: 'row' }, h('div', {}, h('b', {}, g.que), h('br'), h('small', {}, g.tipo + ' · ' + fecha(g.fecha) + ' · ' + pesos(g.v))), accion('Borrar', () => mandar('borrarGasto', { id: g.id }), true, 'txt')), 'No has anotado gastos este mes.')); }
+      ...sm.map(x => grupo('m', x.n, x.debe ? pill('Debes ' + pesos(x.debe), 'mal') : x.gana ? pill('Pagado', 'bien') : pill('Sin piezas', 'esp'), [h('li', {}, h('small', {}, x.piezas.length + (x.piezas.length === 1 ? ' pieza' : ' piezas') + ' · Ganó ' + pesos(x.gana) + (x.pagado ? ' · Pagado ' + pesos(x.pagado) : '')),
+        h('div', { className: 'acc' }, h('button', { on: () => verPiezas(x.n, s) }, 'Ver piezas'), x.debe ? accion('Marcar como pagado', () => mandar('pagar', { quien: x.n, semana: s })) : null, x.pagado ? accion('Deshacer pago', () => mandar('deshacerPago', { quien: x.n, semana: s }), true) : null))])),
+      h('h2', {}, 'Gastos'), h('button', { className: 'main', on: () => formGasto() }, 'Anotar gasto'),
+      grupo('g', 'Gastos del mes', pill(pesos(gs.reduce((a, g) => a + g.v, 0)), 'esp'), gs.length ? gs.map(g => h('li', { className: 'row' }, h('div', {}, h('b', {}, g.que), h('br'), h('small', {}, g.tipo + ' · ' + fecha(g.fecha) + ' · ' + pesos(g.v))), accion('Borrar', () => mandar('borrarGasto', { id: g.id }), true, 'txt'))) : [h('li', {}, 'No has anotado gastos este mes.')])); }
 }
 const historial = () => abrirHoja('Historial de cambios', h('ul', { className: 'li2', style: 'padding:0' }, E.historial.length ? E.historial.map(x => h('li', {}, h('b', {}, x.quien), h('div', { style: 'overflow-wrap:anywhere' }, x.t), h('small', {}, hora(x.ts)))) : h('li', {}, 'Todavía no hay cambios.')));
 function verPiezas(n, s) { const l = E.piezas.filter(p => p.quien === n && iso(domingo(p.ts)) === s).sort((a, b) => b.ts - a.ts);
@@ -416,9 +417,9 @@ function formDoc(pre = {}) { const id = nid(), f = { tipo: 'cot', cliente: '', t
 // ---------- Lo que hace falta comprar ----------
 const COSAS = ['Madera', 'Tela', 'Espuma', 'Pegante', 'Grapas', 'Tornillos', 'Resortes', 'Espejos'];
 function bloqueCompras() { const l = E.compras || [], adm = puede('admin');
-  return [h('div', { className: 'row', style: 'margin-top:26px' }, h('h2', { style: 'margin:0' }, adm ? 'Por comprar' : 'Falta material'), l.length ? pill(String(l.length), 'mal') : null), h('button', { className: 'main claro', style: 'margin:12px 0', on: () => formFalta() }, adm ? 'Agregar a la lista' : 'Avisar que falta algo'),
-    ...l.length || adm ? [lista(l, c => h('li', {}, h('div', { className: 'row' }, h('b', {}, c.que), c.queda ? pill(c.queda, c.queda === 'Se acabó' ? 'mal' : 'esp') : null), h('small', {}, (c.quien === yo ? 'Lo agregaste tú' : 'Lo pidió ' + c.quien) + ' · ' + fecha(iso(new Date(c.ts)))), c.nota ? h('div', {}, h('small', {}, c.nota)) : null,
-      h('div', { className: 'acc' }, adm ? h('button', { on: () => formComprado(c) }, 'Ya lo compré') : null, adm || c.quien === yo ? accion('Quitar', () => mandar('quitarFalta', { id: c.id }), true) : null)), 'No falta nada por ahora.')] : []]; }
+  return [h('button', { className: 'main claro', style: 'margin:22px 0 0', on: () => formFalta() }, adm ? 'Agregar algo por comprar' : 'Avisar que falta algo'),
+    ...l.length ? [grupo('c', adm ? 'Por comprar' : 'Falta material', pill(String(l.length), 'mal'), l.map(c => h('li', {}, h('div', { className: 'row' }, h('b', {}, c.que), c.queda ? pill(c.queda, c.queda === 'Se acabó' ? 'mal' : 'esp') : null), h('small', {}, (c.quien === yo ? 'Lo agregaste tú' : 'Lo pidió ' + c.quien) + ' · ' + fecha(iso(new Date(c.ts)))), c.nota ? h('div', {}, h('small', {}, c.nota)) : null,
+      h('div', { className: 'acc' }, adm ? h('button', { on: () => formComprado(c) }, 'Ya lo compré') : null, adm || c.quien === yo ? accion('Quitar', () => mandar('quitarFalta', { id: c.id }), true) : null))))] : []]; }
 function formFalta(pre) { const f = { cosas: [], otra: '', queda: '', nota: '', ...pre }, id = nid(), er = error(), d = h('div', { className: 'chips' });
   const pin = () => d.replaceChildren(...unicos([...COSAS, ...f.cosas]).map(x => h('button', { type: 'button', 'aria-pressed': String(f.cosas.includes(x)), on: () => { f.cosas = f.cosas.includes(x) ? f.cosas.filter(y => y !== x) : [...f.cosas, x]; pin(); } }, x))); pin();
   abrirHoja(puede('admin') ? 'Agregar a la lista de compras' : '¿Qué hace falta?', dijiste(pre), h('p', { style: 'margin-bottom:12px' }, 'Toca todo lo que haga falta.'), d, campo('Otra cosa (si quieres)', f, 'otra', { a: { placeholder: 'Ej: hilo, tríplex, patas' } }), elige('¿Cuánto queda?', f, 'queda', [['Queda poco', 'Queda poco'], ['Se acabó', 'Se acabó']]), campo('Detalle (si quieres)', f, 'nota', { a: { placeholder: 'Ej: tela gris, 5 metros' } }), er,
@@ -497,10 +498,10 @@ function formHora() { const g = { h: E.hora }, er = error();
 const DONDE = [ // palabras que lo identifican, qué se contesta, sección y botón que se señala
   [/factur|cotiza/, 'Haces una factura o cotización aquí', 'Escoges el cliente y pones el precio. Lo demás sale solo.', 'ventas', () => elBoton('Nueva cotización')],
   [/client/, 'Tus clientes están aquí', 'Puedes agregar uno, corregirlo o unir los repetidos.', 'ventas', () => elBoton('Clientes')],
-  [/debe|deuda|cobr|abon|me pag/, 'Las deudas se manejan aquí', 'Busca al cliente, toca "Registrar pago" y escribe cuánto te dio. Para una deuda nueva, toca "Anotar una deuda".', 'ventas', () => elBoton('Registrar pago') || elBoton('Anotar una deuda')],
+  [/debe|deuda|cobr|abon|me pag/, 'Las deudas se manejan aquí', 'Toca el nombre del cliente, luego "Registrar pago" y escribe cuánto te dio. Para una deuda nueva, toca "Anotar una deuda".', 'ventas', () => uno('.porcli summary') || elBoton('Anotar una deuda')],
   [/gast/, 'Tus gastos se anotan aquí', 'Escribes en qué fue y cuánto.', 'pagos', () => elBoton('Anotar gasto') || elBoton('Agregar gasto')],
-  [/compr|falta|material/, 'Lo que hay que comprar está aquí', 'Agregas lo que falta. También sale lo que piden los muchachos.', 'resumen', () => elBoton('Agregar a la lista')],
-  [/pag|semana|muchach/, 'El pago de los muchachos está aquí', 'Sale cuánto ganó cada uno. Cuando le pagues, lo marcas.', 'pagos', () => uno('#a-cuerpo ul')],
+  [/compr|falta|material/, 'Lo que hay que comprar está aquí', 'Agregas lo que falta. También sale lo que piden los muchachos.', 'resumen', () => elBoton('Agregar algo por comprar')],
+  [/pag|semana|muchach/, 'El pago de los muchachos está aquí', 'Sale cuánto ganó cada uno. Toca el nombre y, cuando le pagues, lo marcas.', 'pagos', () => uno('#a-cuerpo .grupo')],
   [/pedid|trabaj|produc|asign|mand/, 'Los trabajos se mandan aquí', 'Escribes qué hay que hacer y escoges quién lo hace. Le sale en su celular.', 'produccion', () => elBoton('Subir pedido')],
   [/hora|resumen|aviso|notific/, 'La hora del resumen se cambia aquí', 'Escoges a qué hora quieres que te llegue cada día.', 'resumen', () => elBoton('Cambiar la hora')],
   [/perfil|cambi|persona|entrar/, 'Para que entre otra persona, toca aquí', 'Tu clave no se borra.', '', () => $('a-cambiar')],
@@ -517,12 +518,12 @@ function responder(texto) {
   const linea = o => o.cant + ' × ' + o.prod + (o.med ? ' ' + o.med : '') + ' de ' + o.cliente + (o.resp ? ', lo hace ' + o.resp : '') + (o.entrega ? '. Entrega ' + fecha(o.entrega) : ''), pocos = l => l.length > 6 ? [...l.slice(0, 6), 'Y ' + (l.length - 6) + ' más.'] : l;
   const hechos = () => { if (sem) { const l = cuentas(semanaDe(0)).filter(c => !de || c.n === de); return l.map(c => c.n + ': ' + piezas((E.piezas || []).filter(p => p.quien === c.n && iso(domingo(p.ts)) === semanaDe(0)).length)); }
     const l = (D?.taller || []).filter(t => !de || t.n === de); return l.length ? l.map(t => t.n + ': ' + piezas(t.piezas) + ', ' + pesos(t.valor)) : [(de || 'Los muchachos') + (de ? ' no ha' : ' no han') + ' registrado piezas ' + cu.toLowerCase() + '.']; };
-  if (dice(/ (compr\w*|material|madera|tela|espuma|se acab\w+) /) && !dice(/ (gast\w+|pag\w+) /)) { const l = E.compras || []; return { t: l.length ? 'Hay que comprar' : 'No falta nada por comprar', x: pocos(l.map(c => c.que + (c.queda ? ' (' + c.queda.toLowerCase() + ')' : '') + (c.quien === yo ? '' : ', lo pidió ' + c.quien))), tab: 'resumen', s: () => elBoton('Agregar a la lista') }; }
-  if (dice(/ (debo|les debo|le debo|pagarle|pagarles|que pagar) /) || dice(/ gano | ganaron | gana /)) { const l = cuentas(semanaDe(0)).filter(c => !de || c.n === de); return { t: 'Esta semana ' + (de ? 'le debes a ' + de : 'les debes a los muchachos') + ' ' + pesos(l.reduce((s, c) => s + c.debe, 0)), x: de ? [] : l.map(c => c.n + ': ' + pesos(c.debe)), tab: 'pagos', s: () => uno('#a-cuerpo ul') }; }
+  if (dice(/ (compr\w*|material|madera|tela|espuma|se acab\w+) /) && !dice(/ (gast\w+|pag\w+) /)) { const l = E.compras || []; return { t: l.length ? 'Hay que comprar' : 'No falta nada por comprar', x: pocos(l.map(c => c.que + (c.queda ? ' (' + c.queda.toLowerCase() + ')' : '') + (c.quien === yo ? '' : ', lo pidió ' + c.quien))), tab: 'resumen', s: () => elBoton('Agregar algo por comprar') }; }
+  if (dice(/ (debo|les debo|le debo|pagarle|pagarles|que pagar) /) || dice(/ gano | ganaron | gana /)) { const l = cuentas(semanaDe(0)).filter(c => !de || c.n === de); return { t: 'Esta semana ' + (de ? 'le debes a ' + de : 'les debes a los muchachos') + ' ' + pesos(l.reduce((s, c) => s + c.debe, 0)), x: de ? [] : l.map(c => c.n + ': ' + pesos(c.debe)), tab: 'pagos', s: () => uno('#a-cuerpo .grupo') }; }
   if (dice(/ (debe|deben|deuda|deudas|cobrar|sin pagar) /)) { const c = misClientes().map(c => c.n).sort((a, b) => b.length - a.length).find(c => q.includes(' ' + norm(c) + ' ')), m = new Map(); for (const d of deben) if (!c || norm(d.cliente) === norm(c)) { const k = norm(d.cliente), v = m.get(k) || { n: d.cliente, v: 0 }; v.v += saldo(d); m.set(k, v); }
-    const l = [...m.values()].sort((a, b) => b.v - a.v), s = l.reduce((a, b) => a + b.v, 0); return { t: c ? s ? c + ' te debe ' + pesos(s) : c + ' no te debe nada' : s ? 'Te deben ' + pesos(s) : 'Nadie te debe', x: c ? [] : pocos(l.map(d => d.n + ': ' + pesos(d.v))), tab: 'ventas', s: () => uno('#a-cuerpo ul') }; }
-  if (dice(/ (atrasad\w+|tarde|vencid\w+) /)) { const l = pend.filter(o => o.entrega && o.entrega < dia(0)); return { t: l.length ? 'Hay ' + l.length + (l.length === 1 ? ' atrasado' : ' atrasados') : 'Todo va a tiempo', x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('#a-cuerpo ul') }; }
-  if (dice(/ (pendient\w+|producir|por hacer|sigue|pedidos?|trabajos?|falta|faltan|entreg\w+|haciendo|para manana|para hoy|tiene) /)) { const ma = dice(/ manana /), hoy = dice(/ hoy /), l = pend.filter(o => (!de || o.resp === de) && (!ma || o.entrega === dia(1)) && (!hoy || o.entrega === dia(0))); return { t: l.length ? 'Falta' + (l.length === 1 ? '' : 'n') + ' ' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + (ma ? ' para mañana' : hoy ? ' para hoy' : '') : 'No hay trabajos pendientes' + (ma ? ' para mañana' : hoy ? ' para hoy' : ''), x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('#a-cuerpo ul') }; }
+    const l = [...m.values()].sort((a, b) => b.v - a.v), s = l.reduce((a, b) => a + b.v, 0); return { t: c ? s ? c + ' te debe ' + pesos(s) : c + ' no te debe nada' : s ? 'Te deben ' + pesos(s) : 'Nadie te debe', x: c ? [] : pocos(l.map(d => d.n + ': ' + pesos(d.v))), tab: 'ventas', s: () => uno('.porcli summary') }; }
+  if (dice(/ (atrasad\w+|tarde|vencid\w+) /)) { const l = pend.filter(o => o.entrega && o.entrega < dia(0)); return { t: l.length ? 'Hay ' + l.length + (l.length === 1 ? ' atrasado' : ' atrasados') : 'Todo va a tiempo', x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('.porcli summary') }; }
+  if (dice(/ (pendient\w+|producir|por hacer|sigue|pedidos?|trabajos?|falta|faltan|entreg\w+|haciendo|para manana|para hoy|tiene) /)) { const ma = dice(/ manana /), hoy = dice(/ hoy /), l = pend.filter(o => (!de || o.resp === de) && (!ma || o.entrega === dia(1)) && (!hoy || o.entrega === dia(0))); return { t: l.length ? 'Falta' + (l.length === 1 ? '' : 'n') + ' ' + l.length + (l.length === 1 ? ' trabajo' : ' trabajos') + (ma ? ' para mañana' : hoy ? ' para hoy' : '') : 'No hay trabajos pendientes' + (ma ? ' para mañana' : hoy ? ' para hoy' : ''), x: pocos(l.map(linea)), tab: 'produccion', s: () => uno('.porcli summary') }; }
   if (dice(/ (gaste|gasto|gastos|gastamos|gastado) /) && !dice(/ (pagaron|hicieron) /)) { const m = dia(0).slice(0, 7), ini = semanaDe(0), l = (E.gastos || []).filter(g => mes ? g.fecha.startsWith(m) : sem ? g.fecha >= ini : g.fecha === dia(ay ? -1 : 0)); return { t: (mes ? 'Este mes' : sem ? 'Esta semana' : cu) + ' gastaste ' + pesos(l.reduce((s, g) => s + g.v, 0)), x: pocos(l.map(g => g.que + ': ' + pesos(g.v))), tab: 'pagos' }; }
   if (dice(/ (hicieron|hizo|hecho|hicimos|registr\w+|terminaron|termino|piezas) /) && !dice(/ (resumen|gast\w+) /)) return { t: (sem ? 'Esta semana' : cu) + (de ? ' ' + de + ' hizo' : ' los muchachos hicieron'), x: hechos(), tab: 'resumen', s: () => uno('#a-cuerpo ul') };
   if (dice(/ (pagaron|pago|entro|abonaron|recibi) /) && !dice(/ (resumen|gast\w+) /)) return D ? { t: cu + ' te pagaron ' + pesos(D.entro), x: D.pagado ? ['Y les pagaste a los muchachos ' + pesos(D.pagado) + '.'] : [], tab: 'resumen', s: () => uno('#a-cuerpo ul') } : null;
