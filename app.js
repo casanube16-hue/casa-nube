@@ -37,6 +37,7 @@ async function direccion() {
   return !!id;
 }
 class SinRed extends Error {}
+const ultimo = {};
 async function api(quien, accion, datos) {
   let r;
   try {
@@ -44,9 +45,10 @@ async function api(quien, accion, datos) {
     // Sin encabezados propios: así Google acepta el envío desde otra página.
     const q = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ llave: quien ? await leer('kv', 'llave-' + quien) : '', accion, datos }), signal: c.signal });
     r = await q.json(); clearTimeout(t);
-  } catch (e) { throw new SinRed('No hay internet. Intenta cuando vuelva.'); }
+  } catch (e) { throw new SinRed(/^(estado|perfiles|entrar|foto|pdf|piezasDe|avisos)$/.test(accion) ? 'No hay internet. Intenta cuando vuelva.' : 'La señal falló y no se pudo confirmar. Toca el botón otra vez: no queda repetido.'); }
   if (!r.ok) { const e = Error(r.error || 'No se pudo guardar.'); e.codigo = r.codigo; throw e; }
-  if (r.estado) { await poner('kv', 'estado-' + r.estado.perfil, r.estado); if (r.estado.perfil === yo) E = r.estado; }
+  // Una respuesta que se demoró no tapa a otra más nueva: si no, lo recién guardado desaparecería de la pantalla.
+  if (r.estado && !(r.estado.ahora < ultimo[r.estado.perfil])) { ultimo[r.estado.perfil] = r.estado.ahora; await poner('kv', 'estado-' + r.estado.perfil, r.estado); if (r.estado.perfil === yo) E = r.estado; }
   return r;
 }
 // Para el panel: guarda en Google y vuelve a pintar con lo que quedó.
