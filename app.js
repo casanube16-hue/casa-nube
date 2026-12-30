@@ -482,6 +482,8 @@ const elCliente = n => misClientes().find(c => norm(c.n) === norm(n));
 function campoCliente(f, al) { const s = h('small', {}), av = () => s.textContent = !f.cliente.trim() ? 'Toca para ver tus clientes o escribe uno nuevo.' : elCliente(f.cliente) ? 'Cliente guardado.' : 'Cliente nuevo. Queda guardado cuando guardes.';
   const c = combo('Cliente', f, 'cliente', () => misClientes().map(c => c.n), { al: () => { av(); al?.(); } }); av(); c.append(s); return c; }
 const productos = () => E.catalogo.map(c => c.n);
+// Para vender salen también los productos de los pedidos y de las facturas anteriores, no solo los de la lista de pagos.
+const paraVender = () => [...productos(), ...[...(E.masProd || []), ...(E.pedidos || []).map(o => o.prod), ...(E.docs || []).flatMap(d => (d.items || []).map(i => i.prod))].sort((a, b) => a.localeCompare(b, 'es'))];
 const medidasDe = p => { const c = E.catalogo.find(c => norm(c.n) === norm(p)); return c ? c.m : unicos(E.catalogo.flatMap(c => c.m)); };
 const telas = () => unicos([...(E.pedidos || [])].reverse().map(o => o.telas));
 const totalDe = i => i.t || i.c * i.v;
@@ -508,16 +510,20 @@ function formDoc(pre = {}) { const id = nid(), f = { tipo: 'cot', cliente: '', t
     const deUno = () => { it.manda = 'v'; pon(ct, 't', num(it.c) * num(it.v)); sum(); }, deTotal = () => { it.manda = 't'; pon(cv, 'v', num(it.c) ? Math.round(num(it.t) / num(it.c)) : 0); sum(); };
     const unaMed = () => { const m = medidasDe(it.prod); if (!it.med && it.prod && E.catalogo.some(c => norm(c.n) === norm(it.prod)) && m.length === 1) med.poner(m[0]); };
     const med = combo('Medida', it, 'med', () => medidasDe(it.prod));
-    const caja = h('fieldset', {}, combo('Producto', it, 'prod', productos, { al: unaMed, a: { placeholder: 'Toca para elegir' } }), h('div', { className: 'dos' }, med, campo('Cantidad', it, 'c', { al: () => it.manda === 't' ? deTotal() : deUno(), a: { inputMode: 'numeric' } })), h('div', { className: 'dos' }, cv, ct),
+    const caja = h('fieldset', {}, combo('Producto', it, 'prod', paraVender, { al: unaMed, a: { placeholder: 'Toca para elegir' } }), h('div', { className: 'dos' }, med, campo('Cantidad', it, 'c', { al: () => it.manda === 't' ? deTotal() : deUno(), a: { inputMode: 'numeric' } })), h('div', { className: 'dos' }, cv, ct),
       f.items.length > 1 ? h('button', { className: 'txt', on: () => { f.items.splice(i, 1); pin(); } }, 'Quitar producto') : null); unaMed(); if (it.v && !it.t) deUno(); return caja; };
   const pin = () => { li.replaceChildren(...f.items.map(linea)); mas.hidden = f.items.length >= 12; sum(); };
-  const ex = () => extra.replaceChildren(...f.tipo === 'fac' ? [h('label', {}, 'Fecha de la factura', h('input', { type: 'date', value: f.fecha, oninput: e => f.fecha = e.target.value })), chk('Ya está pagada', f, 'pagada'), f.dePedido ? null : chk('Mandar a producir', f, 'producir'), h('small', {}, 'El número sale solo. El PDF queda en Drive y la deuda en Cuentas por cobrar.')].filter(Boolean) : [h('small', {}, 'La cotización no cuenta como deuda. Vale por 15 días.')]);
+  const ex = () => extra.replaceChildren(...f.tipo === 'fac' ? [h('label', {}, 'Fecha de la factura', h('input', { type: 'date', value: f.fecha, oninput: e => f.fecha = e.target.value })), chk('Ya está pagada', f, 'pagada'), f.dePedido ? null : chk('Mandar a producir lo que no esté pedido', f, 'producir'), h('small', {}, 'El número sale solo. El PDF queda en Drive y la deuda en Cuentas por cobrar.')].filter(Boolean) : [h('small', {}, 'La cotización no cuenta como deuda. Vale por 15 días.')]);
   const pd = () => datos.replaceChildren(campo('Teléfono (si quieres)', f, 'tel', { a: { inputMode: 'tel' } }), h('details', { open: !!(f.nit || f.ciudad || f.dir) }, h('summary', {}, 'NIT, ciudad y dirección'), campo('NIT o cédula', f, 'nit'), combo('Ciudad', f, 'ciudad', () => misClientes().map(c => c.ciudad)), campo('Dirección', f, 'dir')));
   let puesto = ''; const cli = () => { const c = elCliente(f.cliente), k = c ? norm(c.n) : ''; if (k === puesto) return; if (c || puesto) { for (const x of ['tel', 'nit', 'ciudad', 'dir']) f[x] = c?.[x] || ''; pd(); } puesto = k; };
   pin(); ex(); pd(); cli();
   abrirHoja('Nueva venta', dijiste(pre), elige('¿Qué vas a hacer?', f, 'tipo', [['cot', 'Cotización'], ['fac', 'Factura']], ex), campoCliente(f, cli), datos, li, mas, tt, extra, er,
     boton('Guardar', er, async () => { const items = f.items.map(i => ({ prod: i.prod.trim(), med: i.med.trim(), c: num(i.c), v: num(i.v), t: num(i.t) })); er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : items.some(i => !i.prod || !i.c || !i.v) ? 'Completa producto, cantidad y valor.' : f.tipo === 'fac' && !f.fecha ? 'Falta la fecha.' : ''; if (er.textContent) return;
-      const { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir } = f; nuevoDoc((await mandar('doc', { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir, id, items })).doc); })); }
+      const { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir } = f, manda = async igual => nuevoDoc((await mandar('doc', { tipo, cliente, tel, nit, ciudad, dir, fecha, pagada, producir, id, items, igual })).doc);
+      try { await manda(); } catch (e) {
+        if (e.codigo === 'hecha') mandar('estado').catch(() => {});
+        if (e.codigo !== 'igual') throw e;
+        er.replaceChildren(e.message + ' ¿Quieres hacer otra?', h('div', { className: 'acc' }, h('button', { on: () => { $('hoja').close(); mandar('estado').catch(() => {}); } }, 'No, ya está hecha'), h('button', { on: b => conEspera(b.currentTarget, er, () => manda(true)) }, 'Sí, hacer otra'))); er.scrollIntoView({ block: 'center' }); } })); }
 // ---------- Lo que hace falta comprar ----------
 const COSAS = ['Madera', 'Tela', 'Espuma', 'Pegante', 'Grapas', 'Tornillos', 'Resortes', 'Espejos'];
 function bloqueCompras() { const l = E.compras || [], adm = puede('admin');
@@ -674,7 +680,7 @@ const botonClientes = () => h('button', { className: 'main claro', style: 'margi
 function formCuenta(d) { const f = d ? { cliente: d.cliente, num: d.num, fecha: d.fecha, v: String(d.valor), abono: '' } : { cliente: '', num: '', fecha: dia(0), v: '', abono: '' }, op = nid(), er = error();
   abrirHoja(d ? 'Editar cuenta' : 'Anotar una deuda', d ? null : h('p', {}, 'Para una deuda que no salió de una factura de la app.'), campoCliente(f), campo('Valor', f, 'v', { a: { inputMode: 'numeric' } }), h('div', { className: 'dos' }, campo('N.º (si quieres)', f, 'num'), h('label', {}, 'Fecha', h('input', { type: 'date', value: f.fecha || '', oninput: e => f.fecha = e.target.value }))), d ? null : campo('Ya abonó (si quieres)', f, 'abono', { a: { inputMode: 'numeric' } }), er,
     boton(d ? 'Guardar cambios' : 'Guardar deuda', er, async () => { er.textContent = !f.cliente.trim() ? 'Falta el cliente.' : !num(f.v) ? 'Falta el valor.' : ''; if (er.textContent) return; await mandar('cuenta', { id: d?.id, op, cliente: f.cliente, num: f.num, fecha: f.fecha, v: num(f.v), abono: num(f.abono) }); $('hoja').close(); })); }
-function convertir(d) { const f = { producir: true }, er = error(); abrirHoja('Convertir en factura', h('p', {}, d.cliente + ' aceptó la cotización ' + d.num + ' por ' + pesos(d.valor) + '. Quedará como deuda hasta que registres el pago.'), chk('Mandar a producir', f, 'producir'), er,
+function convertir(d) { const f = { producir: true }, er = error(); abrirHoja('Convertir en factura', h('p', {}, d.cliente + ' aceptó la cotización ' + d.num + ' por ' + pesos(d.valor) + '. Quedará como deuda hasta que registres el pago.'), chk('Mandar a producir lo que no esté pedido', f, 'producir'), er,
   boton('Convertir', er, async () => nuevoDoc((await mandar('convertir', { id: d.id, producir: f.producir })).doc))); }
 // Un pago puede ir a todo lo que debe el cliente (primero lo más viejo) o a una sola factura.
 const debeDe = n => (E.docs || []).filter(d => saldo(d) && norm(d.cliente) === norm(n)).reverse().sort((a, b) => (a.fecha || '') < (b.fecha || '') ? -1 : (a.fecha || '') > (b.fecha || '') ? 1 : 0);
